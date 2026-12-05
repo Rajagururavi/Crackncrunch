@@ -60,14 +60,71 @@ function ShopContent() {
       return null;
     }
   };
-  const getOriginalPrice = (product) => Number(product?.originalPrice ?? product?.original_price ?? product?.mrp ?? product?.price ?? 0) || 0;
-  const getOfferPrice = (product) => Number(product?.offerPrice ?? product?.offer_price ?? product?.salePrice ?? product?.sale_price ?? 0) || 0;
+  const getWeightOptions = (product) => {
+    const possible = product?.weights || product?.weight_options || product?.weightOptions || product?.variants || product?.product_variants;
+    if (!Array.isArray(possible)) return [];
+    return possible.map((item, index) => {
+      if (!item || typeof item !== "object") return null;
+      const weight = Number(item.weight);
+      const unit = String(item.unit || "").trim();
+      if (!Number.isFinite(weight) || weight <= 0 || !unit) {
+        return null;
+      }
+      const price = Number(item.price || 0);
+      const offerPrice = Number(item.offerPrice ?? item.offer_price ?? item.salePrice ?? item.sale_price ?? 0);
+      return {
+        weight,
+        unit,
+        price,
+        offerPrice,
+        key: `${weight}__${unit}__${index}`,
+      };
+    }).filter(Boolean);
+  };
+  const getWeightLabel = (option) => {
+    if (!option) return "";
+    return `${option.weight} ${option.unit}`;
+  };
+  const getWeightOption = (product, selectedValue) => {
+    if (!selectedValue) return null;
+    return (getWeightOptions(product).find((option) => option.key === selectedValue) || null);
+  };
+  const getFirstWeight = (product) => {
+    return getWeightOptions(product)[0] || null;
+  };
+  const getWeightDisplayPrice = (option) => {
+    if (!option) return 0;
+    const original = Number(option.price || 0);
+    const offer = Number(option.offerPrice || 0);
+    if (offer > 0 && original > 0 && offer < original) {
+      return offer;
+    }
+    return original;
+  };
+  const getOriginalPrice = (product) => {
+    const firstWeight = getFirstWeight(product);
+    if (firstWeight) {
+      return Number(firstWeight.price || 0);
+    }
+    return (Number(product?.originalPrice ?? product?.original_price ?? product?.mrp ?? product?.price ?? 0) || 0);
+  };
+  const getOfferPrice = (product) => {
+    const firstWeight = getFirstWeight(product);
+    if (firstWeight) {
+      return Number(firstWeight.offerPrice || 0);
+    }
+    return (Number(product?.offerPrice ?? product?.offer_price ?? product?.salePrice ?? product?.sale_price ?? 0) || 0);
+  };
   const hasOffer = (product) => {
     const original = getOriginalPrice(product);
     const offer = getOfferPrice(product);
     return offer > 0 && original > 0 && offer < original;
   };
   const getDisplayPrice = (product) => {
+    const firstWeight = getFirstWeight(product);
+    if (firstWeight) {
+      return getWeightDisplayPrice(firstWeight);
+    }
     const original = getOriginalPrice(product);
     const offer = getOfferPrice(product);
     if (offer > 0 && original > 0 && offer < original) {
@@ -75,6 +132,11 @@ function ShopContent() {
     }
     if (offer > 0) return offer;
     return original;
+  };
+  const getSelectedWeightPrice = (product, weightValue) => {
+    const option = getWeightOption(product, weightValue);
+    if (!option) return 0;
+    return getWeightDisplayPrice(option);
   };
   const getProductStatusTag = (product) => {
     const status = String(product?.status ?? product?.stock_status ?? product?.stockStatus ?? "").trim().toLowerCase();
@@ -133,70 +195,7 @@ function ShopContent() {
   const getProductRating = (product) => Number(product?.rating ?? product?.average_rating ?? product?.averageRating ?? 0) || 0;
   const getProductPopularity = (product) => Number(product?.popularity ?? product?.sales_count ?? product?.salesCount ?? product?.views ?? 0) || 0;
   const getProductDate = (product) => product?.createdAt || product?.created_at || product?.date || "";
-  const getWeightOptions = (product) => {
-    const basePrice = getDisplayPrice(product);
-    const possible = product?.weight_options || product?.weightOptions || product?.weights || product?.variants || product?.product_variants;
-    if (Array.isArray(possible)) {
-      const parsed = [];
-      possible.forEach((item) => {
-        if (typeof item === "string") {
-          const normalized = item.toLowerCase().replace(/\s/g, "");
-          if (normalized.includes("250")) {
-            parsed.push({ label: "250g", price: basePrice });
-          } else if (normalized.includes("500")) {
-            parsed.push({ label: "500g", price: basePrice * 2 });
-          } else if (
-            normalized.includes("1kg") || normalized.includes("1000g")
-          ) {
-            parsed.push({ label: "1kg", price: basePrice * 4 });
-          }
-        } else if (item && typeof item === "object") {
-          const rawLabel = item.weight || item.label || item.name || item.size;
-          if (!rawLabel) return;
-          const normalized = String(rawLabel).toLowerCase().replace(/\s/g, "");
-          const price = Number(item.offerPrice ?? item.offer_price ?? item.salePrice ?? item.sale_price ?? item.price ?? item.amount ?? 0) || 0;
-          let label = "";
-          if (normalized.includes("250")) {
-            label = "250g";
-          } else if (normalized.includes("500")) {
-            label = "500g";
-          } else if (
-            normalized.includes("1kg") ||
-            normalized.includes("1000g")
-          ) {
-            label = "1kg";
-          }
-          if (label) {
-            parsed.push({
-              label, price: price || (label === "250g" ? basePrice : label === "500g" ? basePrice * 2 : basePrice * 4),
-            });
-          }
-        }
-      });
-      const unique = [];
-      const seen = new Set();
-      const order = {
-        "250g": 1, "500g": 2, "1kg": 3,
-      };
-      parsed.forEach((item) => {
-        if (!seen.has(item.label)) {
-          seen.add(item.label);
-          unique.push(item);
-        }
-      });
-      unique.sort((a, b) => order[a.label] - order[b.label]);
-      if (unique.length) return unique;
-    }
-    return [
-      { label: "250g", price: basePrice },
-      { label: "500g", price: basePrice * 2 },
-      { label: "1kg", price: basePrice * 4 },
-    ];
-  };
-  const getSelectedWeightPrice = (product, weight) => {
-    const option = getWeightOptions(product).find((item) => item.label === weight);
-    return option?.price ?? getDisplayPrice(product);
-  };
+  const money = (price) => Number(price || 0).toLocaleString("en-IN");
   const showToast = (message) => {
     setToastMessage(message);
     window.setTimeout(() => {
@@ -234,8 +233,8 @@ function ShopContent() {
         }
         const data = await response.json();
         const wishlistItems = Array.isArray(data) ? data : Array.isArray(data.wishlist) ? data.wishlist : [];
-        const ids = wishlistItems .map((item) => {
-          return item.productId || item.product_id || item.product?.productId || item.product?._id || "";
+        const ids = wishlistItems.map((item) => {
+          return (item.productId || item.product_id || item.product?.productId || item.product?._id || "");
         }).filter(Boolean).map(String);
         setWishlistIds(ids);
         localStorage.setItem("wishlistIds", JSON.stringify(ids));
@@ -276,7 +275,8 @@ function ShopContent() {
             if (Array.isArray(brand?.products)) {
               brand.products.forEach((product) => {
                 allProducts.push({
-                  ...product, _shopBrandName: brand?.brandName || brand?.brand_name || brand?.name || brand?.brand_title || brand?.title || "",
+                  ...product,
+                  _shopBrandName: brand?.brandName || brand?.brand_name || brand?.name || brand?.brand_title || brand?.title || "",
                 });
               });
             }
@@ -322,7 +322,8 @@ function ShopContent() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          userId: String(userId), productId: stringId,
+          userId: String(userId),
+          productId: stringId,
         }),
       });
       const data = await response.json();
@@ -331,7 +332,7 @@ function ShopContent() {
       }
       setWishlistIds((previous) => {
         const updated = alreadyAdded ? previous.filter((id) => id !== stringId) : [...previous, stringId];
-          localStorage.setItem("wishlistIds", JSON.stringify(updated));
+        localStorage.setItem("wishlistIds", JSON.stringify(updated));
         return updated;
       });
       window.dispatchEvent(new Event("wishlistUpdated"));
@@ -390,14 +391,22 @@ function ShopContent() {
       showToast("Product ID not found.");
       return;
     }
-    const price = Number(getSelectedWeightPrice(product, selectedWeight) || 0);
+    const selectedOption = getWeightOption(product, selectedWeight);
+    if (!selectedOption) {
+      showToast("Selected weight not found.");
+      return;
+    }
+    const unitPrice = getWeightDisplayPrice(selectedOption);
     const cartItem = {
       product_id: productId,
       product_title: getProductName(product),
       product_image: getProductImage(product),
-      weight: selectedWeight,
+      weight: selectedOption.weight,
+      unit: selectedOption.unit,
       quantity: 1,
-      final_price: price,
+      price: Number(selectedOption.price || 0),
+      offerPrice: Number(selectedOption.offerPrice || 0),
+      final_price: unitPrice,
     };
     try {
       let cartItems = [];
@@ -409,18 +418,24 @@ function ShopContent() {
       } catch {
         cartItems = [];
       }
-      const index = cartItems.findIndex((item) => String(item.product_id) === String(productId) && String(item.weight) === String(selectedWeight));
+      const index = cartItems.findIndex((item) => {
+        return (
+          String(item.product_id) === String(productId) && Number(item.weight) === Number(selectedOption.weight) &&
+          String(item.unit || "").toLowerCase() === String(selectedOption.unit).toLowerCase()
+        );
+      });
       if (index >= 0) {
         const newQuantity = Number(cartItems[index].quantity || 0) + 1;
         cartItems[index] = {
           ...cartItems[index],
           quantity: newQuantity,
-          final_price: price * newQuantity,
+          final_price: unitPrice,
         };
       } else {
         cartItems.push(cartItem);
       }
       localStorage.setItem("cart", JSON.stringify(cartItems));
+      window.dispatchEvent(new Event("cartUpdated"));
       sessionStorage.setItem("openCartAfterRefresh", "true");
       window.location.reload();
     } catch (error) {
@@ -439,6 +454,7 @@ function ShopContent() {
   const closeQuickView = () => {
     setQuickViewOpen(false);
     setQuickProduct(null);
+    setSelectedWeight("");
   };
   const handleQuickViewAddToCart = () => {
     if (!quickProduct) {
@@ -454,7 +470,12 @@ function ShopContent() {
       showToast("Product ID not found.");
       return;
     }
-    const price = Number(getSelectedWeightPrice(quickProduct, selectedWeight) || 0);
+    const selectedOption = getWeightOption(quickProduct, selectedWeight);
+    if (!selectedOption) {
+      showToast("Selected weight not found.");
+      return;
+    }
+    const unitPrice = getWeightDisplayPrice(selectedOption);
     const qty = Math.max(1, Number(quantity) || 1);
     try {
       let cartItems = [];
@@ -466,23 +487,34 @@ function ShopContent() {
       } catch {
         cartItems = [];
       }
-      const index = cartItems.findIndex((item) => String(item.product_id) === String(productId) && String(item.weight) === String(selectedWeight));
+      const index = cartItems.findIndex((item) => {
+        return (
+          String(item.product_id) === String(productId) && Number(item.weight) === Number(selectedOption.weight) &&
+          String(item.unit || "").toLowerCase() === String(selectedOption.unit).toLowerCase()
+        );
+      });
       if (index >= 0) {
         const newQuantity = Number(cartItems[index].quantity || 0) + qty;
         cartItems[index] = {
-          ...cartItems[index], quantity: newQuantity, final_price: price * newQuantity,
+          ...cartItems[index],
+          quantity: newQuantity,
+          final_price: unitPrice,
         };
       } else {
         cartItems.push({
           product_id: productId,
           product_title: getProductName(quickProduct),
           product_image: getProductImage(quickProduct),
-          weight: selectedWeight,
+          weight: selectedOption.weight,
+          unit: selectedOption.unit,
           quantity: qty,
-          final_price: price * qty, 
+          price: Number(selectedOption.price || 0),
+          offerPrice: Number(selectedOption.offerPrice || 0),
+          final_price: unitPrice,
         });
       }
       localStorage.setItem("cart", JSON.stringify(cartItems));
+      window.dispatchEvent(new Event("cartUpdated"));
       sessionStorage.setItem("openCartAfterRefresh", "true");
       window.location.reload();
     } catch (error) {
@@ -500,12 +532,16 @@ function ShopContent() {
       const category = selectedCategory.toLowerCase();
       result = result.filter((product) => {
         const productCategory = getProductCategory(product).toLowerCase();
-        return (productCategory === category || productCategory.includes(category) || category.includes(productCategory));
+        return (
+          productCategory && (productCategory === category || productCategory.includes(category) || category.includes(productCategory))
+        );
       });
     }
     if (selectedSearch) {
       const search = selectedSearch.toLowerCase();
-      result = result.filter((product) => getProductName(product).toLowerCase().includes(search) || getProductCategory(product).toLowerCase().includes(search));
+      result = result.filter(
+        (product) => getProductName(product).toLowerCase().includes(search) || getProductCategory(product).toLowerCase().includes(search)
+      );
     }
     if (selectedStock === "onsale") {
       result = result.filter((product) => hasOffer(product));
@@ -558,7 +594,10 @@ function ShopContent() {
   const handlePageChange = (page) => {
     if (page < 1 || page > totalPages) return;
     setCurrentPage(page);
-    window.scrollTo({top: 0, behavior: "smooth",});
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth",
+    });
   };
   const createQuery = (changes = {}) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -582,7 +621,11 @@ function ShopContent() {
   };
   const handlePriceFilter = () => {
     setCurrentPage(1);
-    router.push(`/shop?${createQuery({min_price: minPrice, max_price: maxPrice,})}`
+    router.push(
+      `/shop?${createQuery({
+        min_price: minPrice,
+        max_price: maxPrice,
+      })}`
     );
   };
   const handleStockChange = (type) => {
@@ -602,7 +645,8 @@ function ShopContent() {
   };
   const toggleCategory = (category) => {
     setOpenCategories((previous) => ({
-      ...previous, [category]: !previous[category],
+      ...previous,
+      [category]: !previous[category],
     }));
   };
   const handleProductClick = (product) => {
@@ -615,7 +659,6 @@ function ShopContent() {
       router.push(`/product/${productId}`);
     }
   };
-  const money = (price) => Number(price || 0).toLocaleString("en-IN");
   return (
     <>
       <style jsx>{`
@@ -1967,51 +2010,58 @@ function ShopContent() {
       <section className="shopHero">
         <img src="/uploads/shop.png" alt="Shop" className="shopHeroImage" onError={(event) => {
           event.currentTarget.style.display = "none";
-        }}/>
+        }} />
         <div className="shopHeroOverlay">
           <h1>{selectedBrand || selectedCategory}</h1>
         </div>
       </section>
       <section className="shopBody">
         <div className="shopLayout">
-          <aside className={`shopSidebar ${
-            sidebarOpen ? "mobileSidebarOpen" : ""
-          }`}>
-            <button type="button" className="mobileSidebarClose" onClick={() => setSidebarOpen(false)} aria-label="Close filters">×</button>
+          <aside className={`shopSidebar ${sidebarOpen ? "mobileSidebarOpen" : "" }`} >
+            <button type="button" className="mobileSidebarClose" onClick={() => setSidebarOpen(false)} aria-label="Close filters">
+              ×
+            </button>
             <div className="sidebarSection">
               <h3 className="sidebarTitle">Filter by price</h3>
               <div className="rangeSlider">
                 <div className="rangeTrack" />
-                <div className="rangeDot"
-                  style={{
-                    left: `${Math.min(100, Math.max(0, (Number(minPrice) / 2000) * 100))}%`,
-                  }}
-                />
-                <div
-                  className="rangeDot"
-                  style={{
-                    left: `${Math.min(100, Math.max(0, (Number(maxPrice) / 2000) * 100))}%`,
-                  }}
-                />
+                <div className="rangeDot" style={{
+                  left: `${Math.min(
+                    100,
+                    Math.max(0, (Number(minPrice) / 2000) * 100)
+                  )}%`,
+                }} />
+                <div className="rangeDot" style={{
+                  left: `${Math.min(
+                    100,
+                    Math.max(0, (Number(maxPrice) / 2000) * 100)
+                  )}%`,
+                }} />
               </div>
               <div className="priceBottom">
                 <span className="priceText">
                   Price: ₹{money(minPrice)} — ₹{money(maxPrice)}
                 </span>
-                <button type="button" className="filterButton" onClick={handlePriceFilter}>Filter</button>
+                <button type="button" className="filterButton" onClick={handlePriceFilter} >
+                  Filter
+                </button>
               </div>
             </div>
             <div className="sidebarSection">
               <h3 className="sidebarTitle">Stock status</h3>
               <div className="stockOption" onClick={() => handleStockChange("onsale")}>
-                <span className={`customCheckbox ${selectedStock === "onsale" ? "checked" : "" }`}>
-                  {selectedStock === "onsale" && (<i className="fa fa-check" />)}
+                <span className={`customCheckbox ${selectedStock === "onsale" ? "checked" : "" }`} >
+                  {selectedStock === "onsale" && (
+                    <i className="fa fa-check" />
+                  )}
                 </span>
                 <span>On sale</span>
               </div>
-              <div className="stockOption" onClick={() => handleStockChange("instock")}>
-                <span className={`customCheckbox ${selectedStock === "instock" ? "checked" : ""}`}>
-                  {selectedStock === "instock" && (<i className="fa fa-check" />)}
+              <div className="stockOption" onClick={() => handleStockChange("instock")} >
+                <span className={`customCheckbox ${selectedStock === "instock" ? "checked" : "" }`} >
+                  {selectedStock === "instock" && (
+                    <i className="fa fa-check" />
+                  )}
                 </span>
                 <span>In stock</span>
               </div>
@@ -2026,17 +2076,17 @@ function ShopContent() {
                     {hasChildren ? (
                       <>
                         <div className="categoryRowWithArrow">
-                          <span className="categoryRow" onClick={() => handleCategoryClick(category.name)}>
+                          <span className="categoryRow" onClick={() => handleCategoryClick(category.name) } >
                             {category.name}
                           </span>
-                          <span className="categoryArrow" onClick={() => toggleCategory(category.name)}>
-                            <i className={`fa ${isOpen ? "fa-chevron-up" : "fa-chevron-down"}`}/>
+                          <span className="categoryArrow" onClick={() => toggleCategory(category.name) } >
+                            <i className={`fa ${isOpen ? "fa-chevron-up" : "fa-chevron-down"}`} />
                           </span>
                         </div>
                         {isOpen && (
                           <div className="categoryChildren">
                             {category.children.map((child) => (
-                              <div key={child} className="childCategory" onClick={() => handleCategoryClick(child)}>
+                              <div key={child} className="childCategory" onClick={() => handleCategoryClick(child) } >
                                 {child}
                               </div>
                             ))}
@@ -2044,7 +2094,7 @@ function ShopContent() {
                         )}
                       </>
                     ) : (
-                      <div className="categoryRow" onClick={() => handleCategoryClick(category.name)}>
+                      <div className="categoryRow" onClick={() => handleCategoryClick(category.name) } >
                         {category.name}
                       </div>
                     )}
@@ -2055,40 +2105,49 @@ function ShopContent() {
             <div className="sidebarSection">
               <h3 className="sidebarTitle">Products</h3>
               <div className="sidebarProducts">
-                {loading ? (<p>Loading...</p>) : randomProducts.length === 0 ? (
+                {loading ? (
+                  <p>Loading...</p>
+                ) : randomProducts.length === 0 ? (
                   <p>No products found.</p>
                 ) : (
-                  randomProducts.map((product, index) => (
-                    <div className="sidebarProduct" key={getProductId(product) || index} onClick={() => handleProductClick(product)}>
-                      <div className="sidebarProductImageBox">
-                        <img src={getProductImage(product)} alt={getProductName(product)} className="sidebarProductImage" onError={(event) => {
+                  randomProducts.map((product, index) => {
+                    const firstWeight = getFirstWeight(product);
+                    return (
+                      <div className="sidebarProduct" key={getProductId(product) || index} onClick={() => handleProductClick(product)} >
+                        <div className="sidebarProductImageBox">
+                          <img src={getProductImage(product)} alt={getProductName(product)} className="sidebarProductImage" onError={(event) => {
                             event.currentTarget.src = "/uploads/no-image.png";
-                          }}
-                        />
+                          }} />
+                        </div>
+                        <div className="sidebarProductInfo">
+                          <p className="sidebarProductName">
+                            {getProductName(product)}
+                          </p>
+                          {firstWeight && (
+                            <span className="price-weight">
+                              ({getWeightLabel(firstWeight)})
+                            </span>
+                          )}
+                          {hasOffer(product) ? (
+                            <div className="sidebarProductPrice">
+                              <span className="sidebarOriginalPrice">
+                                ₹{money(getOriginalPrice(product))}
+                              </span>
+                              <span className="sidebarOfferPrice">
+                                ₹{money(getDisplayPrice(product))}
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="sidebarProductPrice">
+                              <span className="sidebarOfferPrice">
+                                ₹{money(getDisplayPrice(product))}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      <div className="sidebarProductInfo">
-                        <p className="sidebarProductName">
-                          {getProductName(product)}
-                        </p>
-                        {hasOffer(product) ? (
-                          <div className="sidebarProductPrice">
-                            <span className="sidebarOriginalPrice">
-                              ₹{money(getOriginalPrice(product))}
-                            </span>
-                            <span className="sidebarOfferPrice">
-                              ₹{money(getOfferPrice(product))}
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="sidebarProductPrice">
-                            <span className="sidebarOfferPrice">
-                              ₹{money(getDisplayPrice(product))}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -2097,7 +2156,7 @@ function ShopContent() {
             <div className="shopTopBar">
               <div className="shopTopRow">
                 <div className="breadcrumb">
-                  <span className="breadcrumbHome" onClick={() => handleCategoryClick("Shop")}>
+                  <span className="breadcrumbHome" onClick={() => handleCategoryClick("Shop")} >
                     Home
                   </span>
                   <span>»</span>
@@ -2107,20 +2166,30 @@ function ShopContent() {
                   <div className="showControls">
                     <span>Show</span>
                     {["9", "12", "18", "24"].map((number) => (
-                      <span key={number} className={`showNumber ${showCount === number ? "active" : ""}`} onClick={() => handleShowChange(number)}>
+                      <span key={number} className={`showNumber ${
+                        showCount === number ? "active" : ""
+                      }`} onClick={() => handleShowChange(number)}>
                         {number}
                       </span>
                     ))}
                   </div>
                   <select className="sortSelect" value={sortValue} onChange={(event) =>
                     handleSortChange(event.target.value)
-                  }aria-label="Sort products">
+                  } aria-label="Sort products" >
                     <option value="default">Default sorting</option>
-                    <option value="popularity">Sort by popularity</option>
-                    <option value="rating">Sort by average rating</option>
+                    <option value="popularity">
+                      Sort by popularity
+                    </option>
+                    <option value="rating">
+                      Sort by average rating
+                    </option>
                     <option value="latest">Sort by latest</option>
-                    <option value="price-low">Sort by price: low to high</option>
-                    <option value="price-high">Sort by price: high to low</option>
+                    <option value="price-low">
+                      Sort by price: low to high
+                    </option>
+                    <option value="price-high">
+                      Sort by price: high to low
+                    </option>
                   </select>
                 </div>
               </div>
@@ -2130,17 +2199,21 @@ function ShopContent() {
               </button>
             </div>
             {loading ? (
-              <div className="emptyProducts">Loading products...</div>
+              <div className="emptyProducts">
+                Loading products...
+              </div>
             ) : displayedProducts.length === 0 ? (
-              <div className="emptyProducts">No products found.</div>
+              <div className="emptyProducts">
+                No products found.
+              </div>
             ) : (
               <>
                 <div className="productsGrid">
                   {displayedProducts.map((product, index) => {
                     const image1 = getProductImage(product);
                     const image2 = getProductSecondImage(product);
+                    const firstWeight = getFirstWeight(product);
                     const originalPrice = getOriginalPrice(product);
-                    const offerPrice = getOfferPrice(product);
                     const productId = getProductId(product);
                     const productIdString = productId ? String(productId) : "";
                     const isWishlisted = wishlistIds.includes(productIdString);
@@ -2148,60 +2221,86 @@ function ShopContent() {
                     const isCartPopupOpen = cartPopupProduct && String(getProductId(cartPopupProduct)) === String(productId);
                     const statusTag = getProductStatusTag(product);
                     return (
-                      <div className="productCard" key={productId || index} onClick={() => handleProductClick(product)}>
+                      <div className="productCard" key={productId || index} onClick={() =>
+                        handleProductClick(product)
+                      } >
                         <div className="productImageBox">
-                          {statusTag && (<span className={`productStatusTag ${statusTag === "SALE" ? "saleTag" : "unavailableTag"}`} >{statusTag}</span>)}
+                          {statusTag && (
+                            <span className={`productStatusTag ${
+                              statusTag === "SALE" ? "saleTag" : "unavailableTag"
+                            }`} >
+                              {statusTag}
+                            </span>
+                          )}
                           <img src={image1} alt={getProductName(product)} className="productImage" onClick={(event) => {
-                              event.stopPropagation();
-                              handleProductClick(product);
-                            }}onError={(event) => {
-                              if (event.currentTarget.dataset.fallback) return;
-                              event.currentTarget.dataset.fallback = "true";
-                              event.currentTarget.src = "/uploads/no-image.png";
-                            }}
-                          />
+                            event.stopPropagation();
+                            handleProductClick(product);
+                          }} onError={(event) => {
+                            if (event.currentTarget.dataset.fallback) {
+                              return;
+                            }
+                            event.currentTarget.dataset.fallback = "true";
+                            event.currentTarget.src = "/uploads/no-image.png";
+                          }} />
                           {image2 && (
                             <img src={image2} alt={getProductName(product)} className="productImage productImageSecond" onClick={(event) => {
-                                event.stopPropagation();
-                                handleProductClick(product);
-                              }}onError={(event) => {
-                                event.currentTarget.style.display = "none";
-                              }}
-                            />
+                              event.stopPropagation();
+                              handleProductClick(product);
+                            }} onError={(event) => {
+                              event.currentTarget.style.display = "none";
+                            }} />
                           )}
                           {!isCartPopupOpen && (
                             <div className="productHoverActions">
-                              <button type="button" className={`productHoverAction ${isCompared ? "active" : "" }`} onClick={(event) => handleCompareClick(event, product)} aria-label={isCompared ? "Remove from compare" : "Add to compare"} title="Compare">
+                              <button type="button" className={`productHoverAction ${
+                                isCompared ? "active" : ""
+                              }`} onClick={(event) =>
+                                handleCompareClick(event, product)
+                              } aria-label={
+                                isCompared ? "Remove from compare" : "Add to compare"
+                              } title="Compare" >
                                 <i className="fa fa-exchange" />
                               </button>
-                              <button type="button" className="productHoverAction" onClick={(event) => openQuickView(event, product)} aria-label="Quick view" title="Quick view">
+                              <button type="button" className="productHoverAction" onClick={
+                                (event) => openQuickView(event, product)
+                              } aria-label="Quick view" title="Quick view">
                                 <i className="fa fa-eye" />
                               </button>
-                              <button type="button" className={`productHoverAction ${isWishlisted ? "active" : ""}`} onClick={(event) => handleWishlist(event, product)} aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"} title="Wishlist">
+                              <button type="button" className={`productHoverAction ${isWishlisted ? "active" : ""}`} onClick={(event) =>
+                                handleWishlist(event, product)
+                              } aria-label={
+                                isWishlisted ? "Remove from wishlist" : "Add to wishlist"
+                              } title="Wishlist" >
                                 <i className="fa fa-heart" />
                               </button>
                             </div>
                           )}
                           {!isCartPopupOpen && (
-                            <button type="button" className="productOptionsButton" onClick={(event) => openCartPopup(event, product)} aria-label="Select weight and add to cart" title="Select options">
+                            <button type="button" className="productOptionsButton" onClick={(event) => openCartPopup(event, product)} aria-label="Select weight and add to cart" title="Select options" >
                               <i className="fa fa-shopping-cart" />
-                              <span className="cartButtonText">SELECT OPTIONS</span>
+                              <span className="cartButtonText">
+                                SELECT OPTIONS
+                              </span>
                             </button>
                           )}
                           {isCartPopupOpen && cartPopupProduct && (
                             <div className="productCartPopup" onClick={(event) => event.stopPropagation()} >
                               <div className="productCartPopupInner">
-                                <button type="button" className="productCartPopupClose" onClick={closeCartPopup} aria-label="Close" >
+                                <button type="button" className="productCartPopupClose" onClick={closeCartPopup} aria-label="Close">
                                   ×
                                 </button>
-                                <label className="productCartPopupLabel" htmlFor={`weight-${String(getProductId(cartPopupProduct))}`} >
+                                <label className="productCartPopupLabel" htmlFor={`weight-${String(getProductId(cartPopupProduct))}`}>
                                   Select weight
                                 </label>
-                                <select id={`weight-${String(getProductId(cartPopupProduct))}`} className="productWeightSelect" value={selectedWeight} onChange={(event) => setSelectedWeight(event.target.value)}>
-                                  <option value="">Choose weight</option>
+                                <select id={`weight-${String(
+                                  getProductId(cartPopupProduct)
+                                )}`} className="productWeightSelect" value={selectedWeight} onChange={(event) => setSelectedWeight(event.target.value)} >
+                                  <option value="">
+                                    Choose weight
+                                  </option>
                                   {getWeightOptions(cartPopupProduct).map((option) => (
-                                    <option key={option.label} value={option.label}>
-                                      {option.label}
+                                    <option key={option.key} value={option.key}>
+                                      {getWeightLabel(option)}
                                     </option>
                                   ))}
                                 </select>
@@ -2219,31 +2318,43 @@ function ShopContent() {
                         </div>
                         <div className="productCardName">
                           {getProductName(product)}
+                          {firstWeight && (
+                            <span className="price-weight">
+                              {" "}({getWeightLabel(firstWeight)})
+                            </span>
+                          )}
                         </div>
-                        {hasOffer(product) ? (
-                          <div className="productPrice">
-                            <span className="originalPrice">₹{money(originalPrice)}</span>
-                            <span className="offerPrice">₹{money(offerPrice)}</span>
-                          </div>
-                        ) : (
-                          <div className="productPrice">
-                            <span className="offerPrice">₹{money(getDisplayPrice(product))}</span>
-                          </div>
-                        )}
+                        <div className="productPrice">
+                          {hasOffer(product) && (
+                            <span className="originalPrice">
+                              ₹{money(originalPrice)}
+                            </span>
+                          )}
+                          <span className="offerPrice">
+                            ₹{money(getDisplayPrice(product))}
+                          </span>
+                        </div>
                       </div>
                     );
                   })}
                 </div>
                 {totalPages > 1 && (
                   <div className="shopPagination">
-                    <button type="button" className="paginationButton" onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1}>
+                    <button type="button" className="paginationButton" onClick={() =>
+                      handlePageChange(currentPage - 1)
+                    } disabled={currentPage === 1} >
                       Previous
                     </button>
-                    {Array.from({ length: totalPages }, (_, index) => (
-                      <button type="button" key={index + 1} className={`paginationButton ${currentPage === index + 1 ? "active" : ""}`} onClick={() => handlePageChange(index + 1)}>
-                        {index + 1}
-                      </button>
-                    ))}
+                    {Array.from(
+                      { length: totalPages },
+                      (_, index) => (
+                        <button type="button" key={index + 1} className={`paginationButton ${
+                          currentPage === index + 1 ? "active" : ""
+                        }`} onClick={() => handlePageChange(index + 1)} >
+                          {index + 1}
+                        </button>
+                      )
+                    )}
                     <button type="button" className="paginationButton" onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage === totalPages}>
                       Next
                     </button>
@@ -2254,15 +2365,17 @@ function ShopContent() {
           </main>
         </div>
       </section>
-      <div className={`mobileSidebarOverlay ${sidebarOpen ? "active" : ""}`} onClick={() => setSidebarOpen(false)}/>
+      <div className={`mobileSidebarOverlay ${sidebarOpen ? "active" : "" }`} onClick={() => setSidebarOpen(false)} />
       {quickViewOpen && quickProduct && (
         <div className="quickViewOverlay" onClick={closeQuickView}>
-          <div className="quickViewModal" onClick={(event) => event.stopPropagation()} >
-            <button type="button" className="quickViewClose" onClick={closeQuickView} aria-label="Close">×</button>
+          <div className="quickViewModal" onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="quickViewClose" onClick={closeQuickView} aria-label="Close">
+              ×
+            </button>
             <div className="quickViewImageBox">
               <img src={getProductImage(quickProduct)} alt={getProductName(quickProduct)} className="quickViewImage" onError={(event) => {
                 event.currentTarget.src = "/uploads/no-image.png";
-              }}/>
+              }} />
             </div>
             <div className="quickViewInfo">
               <h2 className="quickViewTitle">
@@ -2271,44 +2384,64 @@ function ShopContent() {
               <div className="quickViewCategory">
                 {getProductCategory(quickProduct)}
               </div>
-              {hasOffer(quickProduct) ? (
-                <div className="quickViewPrice">
+              <div className="quickViewPrice">
+                {hasOffer(quickProduct) && (
                   <span className="quickViewOriginalPrice">
                     ₹{money(getOriginalPrice(quickProduct))}
                   </span>
-                  <span className="quickViewOfferPrice">
-                    ₹{money(getOfferPrice(quickProduct))}
-                  </span>
-                </div>
-              ) : (
-                <div className="quickViewPrice">
-                  <span className="quickViewOfferPrice">
-                    ₹{money(getDisplayPrice(quickProduct))}
-                  </span>
-                </div>
-              )}
+                )}
+                <span className="quickViewOfferPrice">
+                  ₹{money(getDisplayPrice(quickProduct))}
+                </span>
+              </div>
               <div className="quickViewDescription">
-                {quickProduct?.description || quickProduct?.short_description || quickProduct?.shortDescription || "View this product for more details and available options."}
+                {
+                  quickProduct?.description || quickProduct?.short_description || quickProduct?.shortDescription || 
+                  "View this product for more details and available options."
+                }
               </div>
               <div className="quickViewButtons">
                 <div className="quickViewWeight">
-                  <label htmlFor="quickViewWeight">Select Weight</label>
-                  <select id="quickViewWeight" className="productWeightSelect" value={selectedWeight} onChange={(e) => setSelectedWeight(e.target.value)}>
+                  <label htmlFor="quickViewWeight">
+                    Select Weight
+                  </label>
+                  <select id="quickViewWeight" className="productWeightSelect" value={selectedWeight} onChange={(event) =>
+                    setSelectedWeight(event.target.value)
+                  }>
                     <option value="">Select Weight</option>
-                    <option value="250g">250g</option>
-                    <option value="500g">500g</option>
-                    <option value="1kg">1kg</option>
+                    {getWeightOptions(quickProduct).map(
+                      (option) => (
+                        <option key={option.key} value={option.key}>
+                          {getWeightLabel(option)}
+                        </option>
+                      )
+                    )}
                   </select>
+                  {selectedWeight && (
+                    <div className="quickViewPrice">
+                      <span className="quickViewOfferPrice">
+                        ₹{money(getSelectedWeightPrice(quickProduct, selectedWeight))}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="quickViewQuantity">
                   <label>Quantity</label>
                   <div className="quantityControls">
-                    <button type="button" onClick={() => setQuantity((prev) => Math.max(1, prev - 1))} aria-label="Decrease quantity">−</button>
+                    <button type="button" onClick={() =>
+                      setQuantity((prev) => Math.max(1, prev - 1))
+                    }aria-label="Decrease quantity">
+                      −
+                    </button>
                     <span>{quantity}</span>
-                    <button type="button" onClick={() => setQuantity((prev) => prev + 1)} aria-label="Increase quantity">+</button>
+                    <button type="button" onClick={() => setQuantity((prev) => prev + 1)} aria-label="Increase quantity">
+                      +
+                    </button>
                   </div>
                 </div>
-                <button type="button" className="quickViewAddCartButton" onClick={handleQuickViewAddToCart}>ADD TO CART</button>
+                <button type="button" className="quickViewAddCartButton" onClick={handleQuickViewAddToCart} disabled={!selectedWeight}>
+                  ADD TO CART
+                </button>
               </div>
             </div>
           </div>
@@ -2323,13 +2456,11 @@ function ShopContent() {
   );
 }
 function isCompareLabel(compareIds, productId) {
-  return compareIds.includes(String(productId))
-    ? "REMOVE FROM COMPARE"
-    : "ADD TO COMPARE";
+  return compareIds.includes(String(productId)) ? "REMOVE FROM COMPARE" : "ADD TO COMPARE";
 }
 export default function ShopPage() {
   return (
-    <Suspense fallback={<div style={{ padding: 30 }}>Loading shop...</div>}>
+    <Suspense fallback={<div style={{ padding: 30 }}>Loading shop...</div>} >
       <ShopContent />
     </Suspense>
   );

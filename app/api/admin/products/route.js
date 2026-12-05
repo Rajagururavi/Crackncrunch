@@ -5,15 +5,59 @@ async function getDatabase() {
   const client = await clientPromise;
   return client.db("crackncrunch");
 }
-function parseNutrition(formData, fallback = {}) {
-  const rawNutrition = formData.get("nutrition");
-  if (rawNutrition === null) {
-    return fallback;
+function jsonError(message, status = 400) {
+  return Response.json({ success: false, message }, { status });
+}
+function parseWeights(formData, fallback = []) {
+  const raw = formData.get("weights");
+  if (raw === null) return fallback;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error("Invalid weights data");
   }
-  const parsed = JSON.parse(rawNutrition);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    throw new Error("Please add at least one product weight");
+  }
+  const weights = parsed.map((item, index) => {
+    const row = index + 1;
+    const weight = Number(item?.weight);
+    const unit = String(item?.unit ?? "").trim();
+    const price = Number(item?.price);
+    const offerPrice = item?.offerPrice === "" || item?.offerPrice == null ? 0 : Number(item.offerPrice);
+    if (!Number.isFinite(weight) || weight <= 0)
+      throw new Error(`Enter a valid weight in row ${row}`);
+    if (!unit)
+      throw new Error(`Select a unit in row ${row}`);
+    if (!Number.isFinite(price) || price < 0)
+      throw new Error(`Enter a valid price in row ${row}`);
+    if (!Number.isFinite(offerPrice) || offerPrice < 0)
+      throw new Error(`Enter a valid offer price in row ${row}`);
+    if (offerPrice > price)
+      throw new Error(`Offer price cannot exceed price in row ${row}`);
+    return { weight, unit, price, offerPrice };
+  });
+  const seen = new Set();
+  for (const item of weights) {
+    const key = `${item.weight}:${item.unit.toLowerCase()}`;
+    if (seen.has(key))
+      throw new Error(`Duplicate weight: ${item.weight} ${item.unit}`);
+    seen.add(key);
+  }
+  return weights;
+}
+function parseNutrition(formData, fallback = {}) {
+  const raw = formData.get("nutrition");
+  if (raw === null) return fallback;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
     throw new Error("Invalid nutrition data");
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
+    throw new Error("Invalid nutrition data");
   return {
     energy: String(parsed.energy ?? "").trim(),
     protein: String(parsed.protein ?? "").trim(),
@@ -28,259 +72,149 @@ function parseNutrition(formData, fallback = {}) {
   };
 }
 function parseHealthBenefits(formData, fallback = []) {
-  const rawBenefits = formData.get("healthBenefits");
-  if (rawBenefits === null) {
-    return fallback;
-  }
-  const parsed = JSON.parse(rawBenefits);
-  if (!Array.isArray(parsed)) {
+  const raw = formData.get("healthBenefits");
+  if (raw === null) return fallback;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
     throw new Error("Invalid health benefits data");
   }
-  return parsed.filter((item) => typeof item === "string").map((item) => item.trim()).filter(Boolean);
+  if (!Array.isArray(parsed))
+    throw new Error("Invalid health benefits data");
+  return parsed.filter((x) => typeof x === "string").map((x) => x.trim()).filter(Boolean);
 }
 async function saveImage(image) {
-  if (!image || typeof image === "string" || image.size === 0) {
+  if (!image || typeof image === "string" || image.size === 0)
     return null;
-  }
   const safeName = image.name.replace(/[^a-zA-Z0-9.-]/g, "-");
-  const fileName = `products/product-${Date.now()}-${safeName}`;
-  const blob = await put(fileName, image, {
-    access: "public",
-  });
+  const blob = await put(
+    `products/product-${Date.now()}-${safeName}`,
+    image,
+    { access: "public" }
+  );
   return blob.url;
 }
 async function deleteImage(imageUrl) {
-  if (!imageUrl) return;
+  if (!imageUrl || !imageUrl.startsWith("https://")) return;
   try {
-    if (imageUrl.startsWith("https://")) {
-      await del(imageUrl);
-    }
+    await del(imageUrl);
   } catch (error) {
-    console.log("PRODUCT IMAGE DELETE SKIPPED:", error);
+    console.warn("PRODUCT IMAGE DELETE SKIPPED:", error);
   }
+}
+function getProductImages(product) {
+  return [
+    product.image1 || product.images?.[0] || "",
+    product.image2 || product.images?.[1] || "",
+    product.image3 || product.images?.[2] || "",
+  ];
+}
+function getText(formData, key, fallback = "") {
+  const value = formData.get(key);
+  return value == null ? fallback : String(value).trim();
 }
 export async function GET() {
   try {
     const db = await getDatabase();
     const products = await db.collection("products").find({}).sort({ createdAt: -1 }).toArray();
-    return Response.json({
-      success: true,
-      products,
-    });
+    return Response.json({ success: true, products });
   } catch (error) {
     console.error("GET PRODUCTS ERROR:", error);
-    return Response.json(
-      {
-        success: false,
-        message: "Failed to load products",
-      },
-      { status: 500 }
-    );
+    return jsonError("Failed to load products", 500);
   }
 }
 export async function POST(request) {
   try {
     const formData = await request.formData();
-    const productName = formData.get("productName");
-    const productKeyword = formData.get("productKeyword") || "";
-    const category = formData.get("category");
-    const brand = formData.get("brand");
-    const description = formData.get("description") || "";
-    const price = Number(formData.get("price"));
-    const offerPrice = Number(formData.get("offerPrice") || 0);
-    const stockStatus = formData.get("stockStatus") || "In Stock";
-    const image1 = formData.get("image1");
-    const image2 = formData.get("image2");
-    const image3 = formData.get("image3");
-    let nutrition;
+    const productName = getText(formData, "productName");
+    if (!productName)
+      return jsonError("Product name is required");
+    let weights, nutrition, healthBenefits;
     try {
+      weights = parseWeights(formData);
       nutrition = parseNutrition(formData);
-    } catch (error) {
-      return Response.json(
-        {
-          success: false,
-          message: "Invalid nutrition data",
-        },
-        { status: 400 }
-      );
-    }
-    let healthBenefits;
-    try {
       healthBenefits = parseHealthBenefits(formData);
     } catch (error) {
-      return Response.json(
-        {
-          success: false,
-          message: "Invalid health benefits data",
-        },
-        { status: 400 }
-      );
+      return jsonError(error.message || "Invalid product data");
     }
-    if (!productName || !productName.trim()) {
-      return Response.json(
-        {
-          success: false,
-          message: "Product name is required",
-        },
-        { status: 400 }
-      );
-    }
-    if (!Number.isFinite(price) || price < 0) {
-      return Response.json(
-        {
-          success: false,
-          message: "Valid price is required",
-        },
-        { status: 400 }
-      );
-    }
-    const db = await getDatabase();
     const images = [];
-    for (const image of [image1, image2, image3]) {
+    for (const field of ["image1", "image2", "image3"]) {
+      const image = formData.get(field);
       if (image && typeof image !== "string" && image.size > 0) {
         const url = await saveImage(image);
-        if (url) {
-          images.push(url);
-        }
+        if (url) images.push(url);
       }
     }
+    const now = new Date();
     const product = {
-      productName: productName.trim(),
-      productKeyword: String(productKeyword).trim(),
-      category: category || "",
-      brand: brand || "",
-      description: String(description).trim(),
-      price,
-      offerPrice,
-      stockStatus,
+      productName,
+      productKeyword: getText(formData, "productKeyword"),
+      category: getText(formData, "category"),
+      brand: getText(formData, "brand"),
+      description: getText(formData, "description"),
+      weights,
+      stockStatus: getText(formData, "stockStatus", "In Stock"),
       nutrition,
       healthBenefits,
       images,
       image1: images[0] || "",
       image2: images[1] || "",
       image3: images[2] || "",
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: now,
+      updatedAt: now,
     };
+    const db = await getDatabase();
     const result = await db.collection("products").insertOne(product);
     return Response.json({
       success: true,
       message: "Product added successfully",
-      product: {
-        ...product,
-        _id: result.insertedId,
-      },
-    });
+      product: { ...product, _id: result.insertedId },
+    }, { status: 201 });
   } catch (error) {
     console.error("ADD PRODUCT ERROR:", error);
-    return Response.json(
-      {
-        success: false,
-        message: "Failed to add product",
-      },
-      { status: 500 }
-    );
+    return jsonError("Failed to add product", 500);
   }
 }
 export async function PUT(request) {
   try {
     const formData = await request.formData();
-    const productId = formData.get("productId");
-    if (!productId || !ObjectId.isValid(productId)) {
-      return Response.json(
-        {
-          success: false,
-          message: "Valid product ID is required",
-        },
-        { status: 400 }
-      );
-    }
+    const productId = getText(formData, "productId");
+    if (!productId || !ObjectId.isValid(productId))
+      return jsonError("Valid product ID is required");
     const db = await getDatabase();
     const collection = db.collection("products");
-    const existingProduct = await collection.findOne({
-      _id: new ObjectId(productId),
-    });
-    if (!existingProduct) {
-      return Response.json(
-        {
-          success: false,
-          message: "Product not found",
-        },
-        { status: 404 }
-      );
-    }
-    const productName = formData.get("productName");
-    const productKeyword = formData.get("productKeyword") || "";
-    const category = formData.get("category");
-    const brand = formData.get("brand");
-    const description = formData.get("description") || "";
-    const price = Number(formData.get("price"));
-    const offerPrice = Number(formData.get("offerPrice") || 0);
-    const stockStatus = formData.get("stockStatus") || "In Stock";
-    let nutrition;
+    const _id = new ObjectId(productId);
+    const existing = await collection.findOne({ _id });
+    if (!existing)
+      return jsonError("Product not found", 404);
+    const productName = getText(formData, "productName");
+    if (!productName)
+      return jsonError("Product name is required");
+    let weights, nutrition, healthBenefits;
     try {
-      nutrition = parseNutrition(formData, existingProduct.nutrition || {});
+      weights = parseWeights(formData, existing.weights || []);
+      nutrition = parseNutrition(formData, existing.nutrition || {});
+      healthBenefits = parseHealthBenefits(formData, existing.healthBenefits || []);
     } catch (error) {
-      return Response.json(
-        {
-          success: false,
-          message: "Invalid nutrition data",
-        },
-        { status: 400 }
-      );
-    }
-    let healthBenefits;
-    try {
-      healthBenefits = parseHealthBenefits(formData, existingProduct.healthBenefits || []);
-    } catch (error) {
-      return Response.json(
-        {
-          success: false,
-          message: "Invalid health benefits data",
-        },
-        { status: 400 }
-      );
-    }
-    if (!productName || !productName.trim()) {
-      return Response.json(
-        {
-          success: false,
-          message: "Product name is required",
-        },
-        { status: 400 }
-      );
-    }
-    if (!Number.isFinite(price) || price < 0) {
-      return Response.json(
-        {
-          success: false,
-          message: "Valid price is required",
-        },
-        { status: 400 }
-      );
+      return jsonError(error.message || "Invalid product data");
     }
     const updateData = {
-      productName: productName.trim(),
-      productKeyword: String(productKeyword).trim(),
-      category: category || "",
-      brand: brand || "",
-      description: String(description).trim(),
-      price,
-      offerPrice,
-      stockStatus,
+      productName,
+      productKeyword: getText(formData, "productKeyword", existing.productKeyword || ""),
+      category: getText(formData, "category", existing.category || ""),
+      brand: getText(formData, "brand", existing.brand || ""),
+      description: getText(formData, "description", existing.description || ""),
+      weights,
+      stockStatus: getText(formData, "stockStatus", existing.stockStatus || "In Stock"),
       nutrition,
       healthBenefits,
       updatedAt: new Date(),
     };
-    const imageFields = ["image1", "image2", "image3"];
-    const oldImages = [
-      existingProduct.image1 || existingProduct.images?.[0] || "",
-      existingProduct.image2 || existingProduct.images?.[1] || "",
-      existingProduct.image3 || existingProduct.images?.[2] || "",
-    ];
+    const oldImages = getProductImages(existing);
     const newImages = [...oldImages];
-    for (let i = 0; i < imageFields.length; i++) {
-      const image = formData.get(imageFields[i]);
+    for (let i = 0; i < 3; i++) {
+      const image = formData.get(`image${i + 1}`);
       if (image && typeof image !== "string" && image.size > 0) {
         const url = await saveImage(image);
         if (url) {
@@ -294,78 +228,50 @@ export async function PUT(request) {
     updateData.image2 = newImages[1] || "";
     updateData.image3 = newImages[2] || "";
     await collection.updateOne(
-      {
-        _id: new ObjectId(productId),
-      },
+      { _id },
       {
         $set: updateData,
+        $unset: { price: "", offerPrice: "" },
       }
     );
+    const updatedProduct = await collection.findOne({ _id });
     return Response.json({
       success: true,
       message: "Product updated successfully",
+      product: updatedProduct,
     });
   } catch (error) {
     console.error("UPDATE PRODUCT ERROR:", error);
-    return Response.json(
-      {
-        success: false,
-        message: "Failed to update product",
-      },
-      { status: 500 }
-    );
+    return jsonError("Failed to update product", 500);
   }
 }
 export async function DELETE(request) {
   try {
-    const { productId } = await request.json();
-    if (!productId || !ObjectId.isValid(productId)) {
-      return Response.json(
-        {
-          success: false,
-          message: "Valid product ID is required",
-        },
-        { status: 400 }
-      );
-    }
+    const body = await request.json();
+    const productId = String(body?.productId || "");
+    if (!productId || !ObjectId.isValid(productId))
+      return jsonError("Valid product ID is required");
     const db = await getDatabase();
     const collection = db.collection("products");
-    const product = await collection.findOne({
-      _id: new ObjectId(productId),
-    });
-    if (!product) {
-      return Response.json(
-        {
-          success: false,
-          message: "Product not found",
-        },
-        { status: 404 }
-      );
-    }
+    const _id = new ObjectId(productId);
+    const product = await collection.findOne({ _id });
+    if (!product)
+      return jsonError("Product not found", 404);
     const images = [
       ...(Array.isArray(product.images) ? product.images : []),
-      product.image1,
-      product.image2,
-      product.image3,
+      ...getProductImages(product),
     ];
-    for (const image of new Set(images.filter(Boolean))) {
-      await deleteImage(image);
+    for (const url of new Set(images.filter(Boolean))) {
+      await deleteImage(url);
     }
-    await collection.deleteOne({
-      _id: new ObjectId(productId),
-    });
+    await collection.deleteOne({ _id });
     return Response.json({
       success: true,
       message: "Product deleted successfully",
     });
+
   } catch (error) {
     console.error("DELETE PRODUCT ERROR:", error);
-    return Response.json(
-      {
-        success: false,
-        message: "Failed to delete product",
-      },
-      { status: 500 }
-    );
+    return jsonError("Failed to delete product", 500);
   }
 }

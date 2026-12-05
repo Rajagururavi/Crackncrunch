@@ -17,8 +17,7 @@ export default function ProductsPage() {
     category: "",
     brand: "",
     description: "",
-    price: "",
-    offerPrice: "",
+    weights: [{ weight: "50", unit: "g", price: "", offerPrice: "" }],
     stockStatus: "",
     healthBenefits: [""],
     nutrition: {
@@ -128,8 +127,7 @@ export default function ProductsPage() {
       category: "",
       brand: "",
       description: "",
-      price: "",
-      offerPrice: "",
+      weights: [{ weight: "50", unit: "g", price: "", offerPrice: "" }],
       stockStatus: "",
       healthBenefits: [""],
       nutrition: {
@@ -186,8 +184,23 @@ export default function ProductsPage() {
         product.description ??
         product.productDescription ??
         "",
-      price: product.price ?? "",
-      offerPrice: product.offerPrice ?? "",
+      weights: Array.isArray(product.weights) && product.weights.length
+        ? product.weights.map((item, index) => ({
+            weight: String(item.weight ?? ""),
+            unit: item.unit || "g",
+            // Older products may store price/offerPrice at product level.
+            // Use those values for the first weight when row-level values are absent.
+            price: String(item.price ?? (index === 0 ? product.price : "") ?? ""),
+            offerPrice: String(
+              item.offerPrice ?? (index === 0 ? product.offerPrice : "") ?? ""
+            ),
+          }))
+        : [{
+            weight: "50",
+            unit: "g",
+            price: String(product.price ?? ""),
+            offerPrice: String(product.offerPrice ?? ""),
+          }],
       stockStatus: product.stockStatus || "",
       healthBenefits: Array.isArray(product.healthBenefits)
         ? (product.healthBenefits.length > 0 ? product.healthBenefits : [""])
@@ -243,6 +256,31 @@ export default function ProductsPage() {
         ...previous.nutrition,
         [name]: value,
       },
+    }));
+  }
+
+  function handleWeightChange(index, field, value) {
+    setForm((previous) => ({
+      ...previous,
+      weights: previous.weights.map((item, itemIndex) =>
+        itemIndex === index ? { ...item, [field]: value } : item
+      ),
+    }));
+  }
+
+  function addWeight() {
+    setForm((previous) => ({
+      ...previous,
+      weights: [...previous.weights, { weight: "", unit: "g", price: "", offerPrice: "" }],
+    }));
+  }
+
+  function removeWeight(index) {
+    setForm((previous) => ({
+      ...previous,
+      weights: previous.weights.length <= 1
+        ? previous.weights
+        : previous.weights.filter((_, itemIndex) => itemIndex !== index),
     }));
   }
 
@@ -305,15 +343,28 @@ export default function ProductsPage() {
       setMessageType("error");
       return;
     }
-    if (form.offerPrice !== "" && Number(form.offerPrice) < 0) {
-      setMessage("Offer price cannot be negative.");
+    if (!Array.isArray(form.weights) || form.weights.length === 0) {
+      setMessage("Please add at least one product weight.");
       setMessageType("error");
       return;
     }
-    if (form.offerPrice !== "" && Number(form.offerPrice) > 0 && Number(form.offerPrice) > Number(form.price)) {
-      setMessage("Offer price should not exceed the regular price.");
-      setMessageType("error");
-      return;
+    for (let index = 0; index < form.weights.length; index += 1) {
+      const item = form.weights[index];
+      if (!String(item.weight).trim() || Number(item.weight) <= 0) {
+        setMessage(`Enter a valid weight in row ${index + 1}.`);
+        setMessageType("error");
+        return;
+      }
+      if (item.price === "" || Number(item.price) < 0) {
+        setMessage(`Enter a valid price for weight row ${index + 1}.`);
+        setMessageType("error");
+        return;
+      }
+      if (item.offerPrice !== "" && Number(item.offerPrice) > Number(item.price)) {
+        setMessage(`Offer price cannot exceed price in weight row ${index + 1}.`);
+        setMessageType("error");
+        return;
+      }
     }
     setLoading(true);
     setMessage("");
@@ -325,8 +376,17 @@ export default function ProductsPage() {
       formData.append("category", form.category);
       formData.append("brand", form.brand);
       formData.append("description", form.description);
-      formData.append("price", String(form.price));
-      formData.append("offerPrice", String(form.offerPrice));
+      formData.append(
+        "weights",
+        JSON.stringify(
+          form.weights.map((item) => ({
+            weight: Number(item.weight),
+            unit: item.unit || "g",
+            price: Number(item.price),
+            offerPrice: item.offerPrice === "" ? null : Number(item.offerPrice),
+          }))
+        )
+      );
       formData.append("stockStatus", form.stockStatus);
       formData.append(
         "healthBenefits",
@@ -739,6 +799,38 @@ export default function ProductsPage() {
           border: 1px solid #e5e5e5;
           border-radius: 10px;
         }
+        .weights-section {
+          grid-column: 1 / -1;
+          padding: 20px;
+          background: #fafafa;
+          border: 1px solid #e5e5e5;
+          border-radius: 10px;
+        }
+        .weight-row {
+          display: grid;
+          grid-template-columns: 1fr 0.8fr 1fr 1fr 42px;
+          gap: 10px;
+          align-items: end;
+          margin-bottom: 12px;
+        }
+        .weight-row .form-group {
+          min-width: 0;
+        }
+        .weight-row input, .weight-row select {
+          width: 100%;
+          min-height: 43px;
+          padding: 11px 10px;
+          color: #222;
+          background: #fff;
+          border: 1px solid #d7d7d7;
+          border-radius: 7px;
+          font-size: 13px;
+        }
+        .weight-hint {
+          margin: 0 0 16px;
+          color: #777;
+          font-size: 12px;
+        }
         .benefit-row {
           display: flex;
           align-items: center;
@@ -1082,6 +1174,23 @@ export default function ProductsPage() {
             grid-template-columns: minmax(0, 1fr);
             gap: 15px;
           }
+          .weights-section {
+            grid-column: 1;
+            padding: 14px;
+          }
+          .weight-row {
+            grid-template-columns: 1fr 1fr;
+            padding: 12px;
+            border: 1px solid #e5e5e5;
+            border-radius: 8px;
+            background: #fff;
+          }
+          .weight-row .weight-remove-wrap {
+            grid-column: 1 / -1;
+          }
+          .weight-row .remove-benefit-btn {
+            width: 100%;
+          }
           .nutrition-section {
             padding: 14px;
           }
@@ -1202,14 +1311,14 @@ export default function ProductsPage() {
                       <td>{getBrandName(product) || "-"}</td>
                       <td>
                         <span className="price">
-                          ₹{Number(product.price || 0).toFixed(2)}
+                          ₹{Number(product.weights?.[0]?.price ?? product.price ?? 0).toFixed(2)}
                         </span>
                       </td>
                       <td>
                         {
-                          product.offerPrice !== "" && product.offerPrice != null && Number(product.offerPrice) > 0 ? (
+                          (product.weights?.[0]?.offerPrice ?? product.offerPrice) !== "" && (product.weights?.[0]?.offerPrice ?? product.offerPrice) != null && Number(product.weights?.[0]?.offerPrice ?? product.offerPrice) > 0 ? (
                             <span className="offer-price">
-                              ₹{Number(product.offerPrice).toFixed(2)}
+                              ₹{Number(product.weights?.[0]?.offerPrice ?? product.offerPrice).toFixed(2)}
                             </span>
                           ) : (
                           "-"
@@ -1313,31 +1422,61 @@ export default function ProductsPage() {
                     <label htmlFor="description">Description</label>
                     <textarea id="description" name="description" value={form.description} onChange={handleChange} placeholder="Enter product description" />
                   </div>
-                  <div className="price-grid">
-                    <div className="form-group">
-                      <label htmlFor="price">
-                        Price <span className="required">*</span>
-                      </label>
-                      <input id="price" type="number" name="price" value={form.price} onChange={handleChange} placeholder="₹ 0.00" min="0" step="0.01" required />
-                    </div>
-                    <div className="form-group">
-                      <label htmlFor="offerPrice">Offer Price</label>
-                      <input id="offerPrice" type="number" name="offerPrice" value={form.offerPrice} onChange={handleChange} placeholder="₹ 0.00" min="0" step="0.01"/>
-                    </div>
-                    <div className="form-group">
-                      <label htmlFor="stockStatus">
-                        Stock Status <span className="required">*</span>
-                      </label>
-                      <select id="stockStatus" name="stockStatus" value={form.stockStatus} onChange={handleChange} required>
-                        <option value="">Select Stock Status</option>
-                        <option value="Currently Available">
-                          Currently Available
-                        </option>
-                        <option value="Currently Unavailable">
-                          Currently Unavailable
-                        </option>
-                      </select>
-                    </div>
+                  <div className="form-group full">
+                    <label htmlFor="stockStatus">
+                      Stock Status <span className="required">*</span>
+                    </label>
+                    <select id="stockStatus" name="stockStatus" value={form.stockStatus} onChange={handleChange} required>
+                      <option value="">Select Stock Status</option>
+                      <option value="Currently Available">Currently Available</option>
+                      <option value="Currently Unavailable">Currently Unavailable</option>
+                    </select>
+                  </div>
+                  <div className="weights-section">
+                    <h3 className="nutrition-title">Product Weights & Prices</h3>
+                    <p className="weight-hint">
+                      Add different pack sizes such as 50 g, 100 g, and 250 g. Each size can have its own price and offer price.
+                    </p>
+                    {form.weights.map((item, index) => (
+                      <div className="weight-row" key={index}>
+                        <div className="form-group">
+                          <label htmlFor={`weight-${index}`}>Weight</label>
+                          <input id={`weight-${index}`} type="number" min="0.01" step="any" value={item.weight}
+                            onChange={(event) => handleWeightChange(index, "weight", event.target.value)} placeholder="50"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label htmlFor={`weight-unit-${index}`}>Unit</label>
+                          <select id={`weight-unit-${index}`} value={item.unit} onChange={(event) => handleWeightChange(index, "unit", event.target.value)}>
+                            <option value="g">g</option>
+                            <option value="kg">kg</option>
+                            <option value="ml">ml</option>
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label htmlFor={`weight-price-${index}`}>Price (₹)</label>
+                          <input id={`weight-price-${index}`} type="number" min="0" step="0.01" value={item.price}
+                            onChange={(event) => handleWeightChange(index, "price", event.target.value)} placeholder="Price"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label htmlFor={`weight-offer-${index}`}>Offer Price (₹)</label>
+                          <input id={`weight-offer-${index}`} type="number" min="0" step="0.01" value={item.offerPrice}
+                            onChange={(event) => handleWeightChange(index, "offerPrice", event.target.value)} placeholder="Optional"
+                          />
+                        </div>
+                        <div className="weight-remove-wrap">
+                          <button type="button" className="remove-benefit-btn" onClick={() => removeWeight(index)}
+                            disabled={form.weights.length === 1} aria-label={`Remove weight row ${index + 1}`} title="Remove weight"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <button type="button" className="add-benefit-btn" onClick={addWeight}>
+                      + Add Another Weight
+                    </button>
                   </div>
                   <div className="benefits-section">
                     <h3 className="nutrition-title">Health Benefits</h3>
