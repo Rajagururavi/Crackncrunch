@@ -14,17 +14,6 @@ export default function Header() {
   const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState([]);
   const cartCloseTimer = useRef(null);
-  useEffect(() => {
-    if (!cartOpen) return;
-    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-      cartCloseTimer.current = setTimeout(() => {
-        setCartOpen(false);
-      }, 4000);
-    }
-    return () => {
-      clearTimeout(cartCloseTimer.current);
-    };
-  }, [cartOpen]);
   const [fullName, setFullName] = useState("");
   const [loggedIn, setLoggedIn] = useState(false);
   const [loginEmail, setLoginEmail] = useState("");
@@ -40,21 +29,46 @@ export default function Header() {
     phone: "",
     email: "",
     address: "",
+    freeShippingAmount: "",
   });
+  useEffect(() => {
+    if (!cartOpen) return;
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      cartCloseTimer.current = setTimeout(() => {
+        setCartOpen(false);
+      }, 4000);
+    }
+    return () => {
+      clearTimeout(cartCloseTimer.current);
+    };
+  }, [cartOpen]);
   useEffect(() => {
     const shouldOpenCart = sessionStorage.getItem("openCartAfterRefresh");
     if (shouldOpenCart === "true") {
       sessionStorage.removeItem("openCartAfterRefresh");
-      setTimeout(() => {setCartOpen(true);}, 300);
+      setTimeout(() => {
+        setCartOpen(true);
+      }, 300);
     }
   }, []);
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const response = await fetch("/api/admin/settings", {cache: "no-store",});
+        const response = await fetch("/api/admin/settings", {
+          cache: "no-store",
+        });
         const data = await response.json();
         if (data.success && data.settings) {
-          setSettings({logo: data.settings.logo || "", phone: data.settings.phone || "", email: data.settings.email || "", address: data.settings.address || "",});
+          setSettings({
+            logo: data.settings.logo || "",
+            phone: data.settings.phone || "",
+            email: data.settings.email || "",
+            address: data.settings.address || "",
+            freeShippingAmount:
+              data.settings.freeShippingAmount != null
+                ? String(data.settings.freeShippingAmount)
+                : "",
+          });
         }
       } catch (error) {
         console.error("Header settings error:", error);
@@ -94,7 +108,10 @@ export default function Header() {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({email: loginEmail.trim(), password: loginPassword,}),
+        body: JSON.stringify({
+          email: loginEmail.trim(),
+          password: loginPassword,
+        }),
       });
       const data = await response.json();
       if (!response.ok || !data?.success || !data?.user) {
@@ -117,10 +134,29 @@ export default function Header() {
         full_name: getValue("full_name", "fullName", "name", "fullname"),
         email: getValue("email") || loginEmail.trim(),
         phone: getValue("phone", "mobile", "mobile_number", "phone_number"),
-        address: getValue("address", "delivery_address", "deliveryAddress", "shipping_address", "full_address"),
-        state: getValue("state", "delivery_state", "deliveryState", "shipping_state"),
-        pincode: getValue("pincode", "pin_code", "pinCode", "postal_code", "postalCode", "zip_code"),
-        country: getValue("country", "delivery_country", "deliveryCountry") || "India",
+        address: getValue(
+          "address",
+          "delivery_address",
+          "deliveryAddress",
+          "shipping_address",
+          "full_address"
+        ),
+        state: getValue(
+          "state",
+          "delivery_state",
+          "deliveryState",
+          "shipping_state"
+        ),
+        pincode: getValue(
+          "pincode",
+          "pin_code",
+          "pinCode",
+          "postal_code",
+          "postalCode",
+          "zip_code"
+        ),
+        country:
+          getValue("country", "delivery_country", "deliveryCountry") || "India",
       };
       if (!userData.id) {
         setLoginMessage("User ID is missing from the server response.");
@@ -176,7 +212,9 @@ export default function Header() {
     e.preventDefault();
     if (!searchQuery.trim()) return;
     setSearchOpen(false);
-    window.location.href = `/shop?search=${encodeURIComponent(searchQuery.trim())}`;
+    window.location.href = `/shop?search=${encodeURIComponent(
+      searchQuery.trim()
+    )}`;
   };
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -189,17 +227,25 @@ export default function Header() {
       document.removeEventListener("click", handleClickOutside);
     };
   }, []);
-  const cartCount = cart.reduce((total, item) => total + Number(item.quantity || 0), 0);
+  const cartCount = cart.reduce(
+    (total, item) => total + Number(item.quantity || 0),
+    0
+  );
   const cartTotal = cart.reduce((total, item) => {
-    return total + (Number(item.final_price) || 0);
+    return (total + (Number(item.final_price) || 0) * Number(item.quantity || 1));
   }, 0);
+  const freeShippingMinimum = Number(settings.freeShippingAmount) || 0;
+  const amountRemaining = Math.max(freeShippingMinimum - cartTotal, 0);
+  const shippingProgress = freeShippingMinimum > 0 ? Math.min((cartTotal / freeShippingMinimum) * 100, 100) : 0;
   const removeCartItem = (index) => {
     const updatedCart = cart.filter((_, i) => i !== index);
     setCart(updatedCart);
     localStorage.setItem("cart", JSON.stringify(updatedCart));
     window.dispatchEvent(new Event("cartUpdated"));
   };
-  const closeMobileMenu = () => {setMobileMenuOpen(false);};
+  const closeMobileMenu = () => {
+    setMobileMenuOpen(false);
+  };
   const phoneNumber = settings.phone || "+91 97518 11222";
   const whatsappNumber = phoneNumber.replace(/\D/g, "") || "919751811222";
   const getProductImage = (product) => {
@@ -231,44 +277,74 @@ export default function Header() {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
+  useEffect(() => {
+    const updateCart = () => {
+      try {
+        const savedCart = localStorage.getItem("cart");
+        setCart(savedCart ? JSON.parse(savedCart) : []);
+      } catch (error) {
+        console.error("Cart update error:", error);
+      }
+    };
+    window.addEventListener("cartUpdated", updateCart);
+    return () => {
+      window.removeEventListener("cartUpdated", updateCart);
+    };
+  }, []);
   return (
     <>
       <div className="top-navbar">
         <div className="scroll-text">
           <marquee>
-            Nuts • Dry Fruits • Dates • Seeds • Berries •
-            Mixes • Flavoured Nuts • Combos • Premium •
-            Powders • Hampers
+            Nuts • Dry Fruits • Dates • Seeds • Berries • Mixes • Flavoured
+            Nuts • Combos • Premium • Powders • Hampers
           </marquee>
         </div>
         <div className="auth-links">
           {loggedIn ? (
             <div className="user-menu">
-              <button className="user-btn" type="button" onClick={() => setUserMenuOpen(!userMenuOpen)}>{fullName || "User"}<i className="fa fa-angle-down"></i></button>
-              <div className={`user-dropdown ${userMenuOpen ? "show" : "" }`} >
-                <Link href="/my_profile" onClick={() => setUserMenuOpen(false)}><i className="fa fa-user"></i>My Profile</Link>
-                <button type="button" className="logout-button" onClick={logout}><i className="fa fa-sign-out"></i>Logout</button>
+              <button className="user-btn" type="button" onClick={() => setUserMenuOpen(!userMenuOpen)} >
+                {fullName || "User"}
+                <i className="fa fa-angle-down"></i>
+              </button>
+              <div className={`user-dropdown ${userMenuOpen ? "show" : ""}`}>
+                <Link href="/my_profile" onClick={() => setUserMenuOpen(false)} >
+                  <i className="fa fa-user"></i>My Profile
+                </Link>
+                <button type="button" className="logout-button" onClick={logout} >
+                  <i className="fa fa-sign-out"></i>Logout
+                </button>
               </div>
             </div>
           ) : (
             <div className="login-wrapper" ref={loginRef}>
-              <a href="#" onClick={(e) => {e.preventDefault(); setLoginOpen(!loginOpen); setLoginMessage("");}}>LOGIN / REGISTER</a>
-              <div className={`login-dropdown ${loginOpen ? "show" : "" }`} >
+              <a href="#" onClick={(e) => {
+                e.preventDefault();
+                setLoginOpen(!loginOpen);
+                setLoginMessage("");
+              }}>
+                LOGIN / REGISTER
+              </a>
+              <div className={`login-dropdown ${loginOpen ? "show" : ""}`}>
                 <div className="top-links">
                   <span>Sign In</span>
                   <Link href="/register">Create an Account</Link>
                 </div>
                 <hr className="divider" />
                 <form onSubmit={handleLogin}>
-                  <input type="email" name="email" placeholder="Enter your Email ID" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} autoComplete="off" required />
+                  <input type="email" name="email" placeholder="Enter your Email ID" value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)} autoComplete="off" required
+                  />
                   <div className="password-box">
-                    <input type={passwordShow ? "text" : "password"} name="password" placeholder="Password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value) } autoComplete="off" required />
-                    <i className={passwordShow ? "fa fa-eye-slash" : "fa fa-eye" } onClick={() => setPasswordShow(!passwordShow)}></i>
+                    <input type={passwordShow ? "text" : "password"} name="password" placeholder="Password" value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)} autoComplete="off" required
+                    />
+                    <i className={passwordShow ? "fa fa-eye-slash" : "fa fa-eye"}onClick={() => setPasswordShow(!passwordShow)}></i>
                   </div>
-                  {loginMessage && (<div className="login-message">
-                    {loginMessage}
-                  </div>)}
-                  <button type="submit" className="login-btn" disabled={loginLoading} >
+                  {loginMessage && (
+                    <div className="login-message">{loginMessage}</div>
+                  )}
+                  <button type="submit" className="login-btn" disabled={loginLoading}>
                     {loginLoading ? "LOGIN..." : "LOGIN"}
                   </button>
                 </form>
@@ -286,22 +362,26 @@ export default function Header() {
       </div>
       <div className="main-navbar">
         <div className="nav-container">
-          <div className="menu-toggle" onClick={() => setMobileMenuOpen(true) } > 
+          <div className="menu-toggle" onClick={() => setMobileMenuOpen(true)} >
             <i className="fa fa-bars"></i>
           </div>
           <div className="logo">
             <Link href="/">
-              <img src={settings.logo || "/uploads/1.png" } alt="Crack n Crunch" />
+              <img src={settings.logo || "/uploads/1.png"} alt="Crack n Crunch" />
             </Link>
           </div>
           <div className="menu">
             <Link href="/">HOME</Link>
             <Link href="/about">ABOUTUS</Link>
             <div className="dropdown-menu-custom">
-              <a href="#" className="main-drop-btn" onClick={(e) => e.preventDefault()}>OUR PRODUCTS</a>
+              <a href="#" className="main-drop-btn" onClick={(e) => e.preventDefault()} >
+                OUR PRODUCTS
+              </a>
               <div className="dropdown-content">
                 <div className="sub-dropdown">
-                  <a href="#" onClick={(e) => e.preventDefault()}>Nuts<i className="fa fa-angle-right"></i></a>
+                  <a href="#" onClick={(e) => e.preventDefault()}>
+                    Nuts<i className="fa fa-angle-right"></i>
+                  </a>
                   <div className="sub-dropdown-content">
                     <Link href="/shop?category=Almonds">Almonds</Link>
                     <Link href="/shop?category=Cashews">Cashews</Link>
@@ -310,92 +390,123 @@ export default function Header() {
                   </div>
                 </div>
                 <div className="sub-dropdown">
-                  <a href="#" onClick={(e) => e.preventDefault()}>Dates<i className="fa fa-angle-right"></i></a>
+                  <a href="#" onClick={(e) => e.preventDefault()}>
+                    Dates<i className="fa fa-angle-right"></i>
+                  </a>
                   <div className="sub-dropdown-content">
-                    <Link href="/shop?category=Premium%20Dates">Premium Dates</Link>
-                    <Link href="/shop?category=Dry%20Dates">Dry Dates</Link>
+                    <Link href="/shop?category=Premium%20Dates">
+                      Premium Dates
+                    </Link>
+                    <Link href="/shop?category=Dry%20Dates">
+                      Dry Dates
+                    </Link>
                   </div>
                 </div>
                 <Link href="/shop?category=Dry%20Fruits">Dry Fruits</Link>
                 <Link href="/shop?category=Seeds">Seeds</Link>
                 <Link href="/shop?category=Berries">Berries</Link>
-                <Link href="/shop?category=Mixes%20and%20Snacking">Mixes & Snacking</Link>
-                <Link href="/shop?category=Flavoured%20Nuts">Flavoured Nuts</Link>
-                <Link href="/shop?category=Combos%20and%20Gift%20Packs">Combos & Gift Packs</Link>
-                <Link href="/shop?category=Jumbo%20and%20Premium">Jumbo & Premium</Link>
+                <Link href="/shop?category=Mixes%20and%20Snacking">
+                  Mixes & Snacking
+                </Link>
+                <Link href="/shop?category=Flavoured%20Nuts">
+                  Flavoured Nuts
+                </Link>
+                <Link href="/shop?category=Combos%20and%20Gift%20Packs">
+                  Combos & Gift Packs
+                </Link>
+                <Link href="/shop?category=Jumbo%20and%20Premium">
+                  Jumbo & Premium
+                </Link>
                 <Link href="/shop?category=Powders">Powders</Link>
-                <Link href="/shop?category=Bulk%2FWholesale">Bulk / Wholesale</Link>
+                <Link href="/shop?category=Bulk%2FWholesale">
+                  Bulk / Wholesale
+                </Link>
                 <Link href="/shop?category=Hambers">Hambers</Link>
               </div>
             </div>
             <Link href="/shop">SHOP</Link>
             <Link href="/contact">CONTACT US</Link>
             <Link href="#">BLOGS</Link>
-            <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">BUY WHOLESALE</a>
+            <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">
+              BUY WHOLESALE
+            </a>
           </div>
           <div className="right-section">
             <form className="search-box" onSubmit={handleSearchSubmit}>
-              <input type="text" value={searchQuery} placeholder="Search" onChange={(e) => searchProducts(e.target.value)}
-                onFocus={() => {
-                  if (searchQuery.trim()) {
-                    setSearchOpen(true);
-                  }
-                }}
-              />
+              <input type="text" value={searchQuery} placeholder="Search" onChange={(e) => searchProducts(e.target.value)} onFocus={() => {
+                if (searchQuery.trim()) {
+                  setSearchOpen(true);
+                }
+              }} />
               <button type="submit" className="search-submit">
                 <i className="fa fa-search"></i>
               </button>
               {searchOpen && searchQuery.trim() && (
                 <div className="search-results">
                   {searchLoading && (
-                    <div className="search-message">
-                      Searching...
-                    </div>
+                    <div className="search-message">Searching...</div>
                   )}
                   {!searchLoading && searchResults.length === 0 && (
-                    <div className="search-message">
-                      No products found
-                    </div>
+                    <div className="search-message">No products found</div>
                   )}
-                  {!searchLoading && searchResults.map((product) => {
-                    const originalPrice = getOriginalPrice(product);
-                    const offerPrice = getOfferPrice(product);
-                    const hasOffer = offerPrice > 0 && originalPrice > 0 && offerPrice < originalPrice;
-                    return (
-                      <Link key={product._id} href={`/shop?search=${encodeURIComponent(searchQuery)}`} className="search-product" onClick={() => {setSearchOpen(false); setSearchQuery(""); }}>
-                        <div className="search-product-image">
-                          {getProductImage(product) && (
-                            <img src={getProductImage(product)} alt={product.productName || "Product"} onError={(e) => {e.currentTarget.style.display = "none";}} />
-                          )}
-                        </div>
-                        <div className="search-product-info">
-                          <div className="search-product-name">
-                            {product.productName || "Product"}
-                          </div>
-                          <div className="search-product-price">
-                            {hasOffer ? (
-                              <>
-                                <span className="old-price">₹{originalPrice.toFixed(2)}</span>
-                                <span className="offer-price">₹{offerPrice.toFixed(2)}</span>
-                              </>
-                            ) : (
-                              <span className="offer-price">₹{(offerPrice || originalPrice || 0).toFixed(2)}</span>
+                  {!searchLoading &&
+                    searchResults.map((product) => {
+                      const originalPrice = getOriginalPrice(product);
+                      const offerPrice = getOfferPrice(product);
+                      const hasOffer = offerPrice > 0 && originalPrice > 0 && offerPrice < originalPrice;
+                      return (
+                        <Link key={product._id} href={`/shop?search=${encodeURIComponent(searchQuery)}`} className="search-product" onClick={() => {
+                          setSearchOpen(false);
+                          setSearchQuery("");
+                        }} >
+                          <div className="search-product-image">
+                            {getProductImage(product) && (
+                              <img src={getProductImage(product)} alt={product.productName || "Product"} onError={(e) => {
+                                e.currentTarget.style.display = "none";
+                              }} />
                             )}
                           </div>
-                        </div>
-                      </Link>
-                    );
-                  })}
+                          <div className="search-product-info">
+                            <div className="search-product-name">
+                              {product.productName || "Product"}
+                            </div>
+                            <div className="search-product-price">
+                              {hasOffer ? (
+                                <>
+                                  <span className="old-price">
+                                    ₹{originalPrice.toFixed(2)}
+                                  </span>
+                                  <span className="offer-price">
+                                    ₹{offerPrice.toFixed(2)}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="offer-price">
+                                  ₹{(offerPrice || originalPrice || 0).toFixed(2)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </Link>
+                      );
+                    })}
                   {!searchLoading && searchResults.length > 0 && (
-                    <Link href={`/shop?search=${encodeURIComponent(searchQuery)}`} className="view-all-search" onClick={() => {setSearchOpen(false); setSearchQuery(""); }} >View all results → </Link>
+                    <Link href={`/shop?search=${encodeURIComponent(searchQuery)}`} className="view-all-search" onClick={() => {
+                      setSearchOpen(false);
+                      setSearchQuery("");
+                    }} >
+                      View all results →
+                    </Link>
                   )}
                 </div>
               )}
             </form>
             <div className="cart">
-              <button className="open-cart-btn" onClick={() => setCartOpen(true)}>
+              <button className="open-cart-btn" onClick={() => setCartOpen(true)} >
                 <i className="fa fa-shopping-cart"></i>
-                {cartCount > 0 && (<span className="cart-count">{cartCount}</span>)}
+                {cartCount > 0 && (
+                  <span className="cart-count">{cartCount}</span>
+                )}
               </button>
             </div>
           </div>
@@ -411,7 +522,7 @@ export default function Header() {
               if (searchQuery.trim()) {
                 setSearchOpen(true);
               }
-            }}/>
+            }} />
             <button type="submit">
               <i className="fa fa-search"></i>
             </button>
@@ -419,74 +530,81 @@ export default function Header() {
           {searchOpen && searchQuery.trim() && (
             <div className="mobile-search-results">
               {searchLoading && (
-                <div className="search-message">
-                  Searching...
-                </div>
+                <div className="search-message">Searching...</div>
               )}
               {!searchLoading && searchResults.length === 0 && (
-                <div className="search-message">
-                  No products found
-                </div>
+                <div className="search-message">No products found</div>
               )}
-              {!searchLoading && searchResults.map((product) => {
-                const originalPrice = getOriginalPrice(product);
-                const offerPrice = getOfferPrice(product);
-                const hasOffer = offerPrice > 0 && originalPrice > 0 && offerPrice < originalPrice;
-                return (
-                  <Link key={product._id} href={`/shop?search=${encodeURIComponent(searchQuery)}`} className="search-product" onClick={() => {
-                    setSearchOpen(false);
-                    setSearchQuery("");
-                    closeMobileMenu();
-                  }}>
-                    <div className="search-product-image">
-                      {getProductImage(product) && (
-                        <img src={getProductImage(product)} alt={product.productName || "Product"} />
-                      )}
-                    </div>
-                    <div className="search-product-info">
-                      <div className="search-product-name">
-                        {product.productName || "Product"}
+              {!searchLoading &&
+                searchResults.map((product) => {
+                  const originalPrice = getOriginalPrice(product);
+                  const offerPrice = getOfferPrice(product);
+                  const hasOffer = offerPrice > 0 && originalPrice > 0 && offerPrice < originalPrice;
+                  return (
+                    <Link key={product._id} href={`/shop?search=${encodeURIComponent(searchQuery)}`} className="search-product" onClick={() => {
+                      setSearchOpen(false);
+                      setSearchQuery("");
+                      closeMobileMenu();
+                    }} >
+                      <div className="search-product-image">
+                        {getProductImage(product) && (
+                          <img src={getProductImage(product)} alt={product.productName || "Product"} />
+                        )}
                       </div>
-                      <div className="search-product-price">
-                        {hasOffer ? (
-                          <>
-                            <span className="old-price">
-                              ₹{originalPrice.toFixed(2)}
-                            </span>
-                            <span className="offer-price">
-                              ₹{offerPrice.toFixed(2)}
-                            </span>
-                          </>
+                      <div className="search-product-info">
+                        <div className="search-product-name">
+                          {product.productName || "Product"}
+                        </div>
+                        <div className="search-product-price">
+                          {hasOffer ? (
+                            <>
+                              <span className="old-price">
+                                ₹{originalPrice.toFixed(2)}
+                              </span>
+                              <span className="offer-price">
+                                ₹{offerPrice.toFixed(2)}
+                              </span>
+                            </>
                           ) : (
                             <span className="offer-price">
                               ₹{(offerPrice || originalPrice || 0).toFixed(2)}
                             </span>
                           )}
                         </div>
-                    </div>
-                  </Link>
-                );
-              })}
+                      </div>
+                    </Link>
+                  );
+                })}
               {!searchLoading && searchResults.length > 0 && (
                 <Link href={`/shop?search=${encodeURIComponent(searchQuery)}`} className="view-all-search" onClick={() => {
                   setSearchOpen(false);
                   setSearchQuery("");
                   closeMobileMenu();
-                }}>
-                    View all results →
+                }} >
+                  View all results →
                 </Link>
               )}
             </div>
           )}
         </form>
         <div className="mobile-links">
-          <Link href="/" onClick={closeMobileMenu}>HOME </Link>
+          <Link href="/" onClick={closeMobileMenu}>HOME</Link>
           <Link href="/about" onClick={closeMobileMenu}>ABOUTUS</Link>
-          <div className={`mobile-dropdown ${mobileProductsOpen ? "active" : "" }`}>
-            <a href="#" className="mobile-drop-btn" onClick={(e) => {e.preventDefault(); setMobileProductsOpen(!mobileProductsOpen);}}>OUR PRODUCTS<i className="fa fa-angle-down"></i></a>
+          <div className={`mobile-dropdown ${mobileProductsOpen ? "active" : ""}`}>
+            <a href="#" className="mobile-drop-btn" onClick={(e) => {
+              e.preventDefault();
+              setMobileProductsOpen(!mobileProductsOpen);
+            }} >
+              OUR PRODUCTS<i className="fa fa-angle-down"></i>
+            </a>
             <div className="mobile-dropdown-content">
               <div className={`mobile-sub-dropdown ${mobileNutsOpen ? "active" : ""}`}>
-                <a href="#" className="mobile-sub-btn" onClick={(e) => {e.preventDefault(); setMobileNutsOpen(!mobileNutsOpen);}}>Nuts<i className="fa fa-angle-down"></i></a>
+                <a href="#" className="mobile-sub-btn" onClick={(e) => {
+                  e.preventDefault();
+                  setMobileNutsOpen(!mobileNutsOpen);
+                }}>
+                  Nuts<i className="fa fa-angle-down"></i>
+                </a>
                 <div className="mobile-sub-content">
                   <Link href="/shop?category=Almonds" onClick={closeMobileMenu}>Almonds</Link>
                   <Link href="/shop?category=Cashews" onClick={closeMobileMenu}>Cashews</Link>
@@ -494,8 +612,13 @@ export default function Header() {
                   <Link href="/shop?category=Walnuts" onClick={closeMobileMenu}>Walnuts</Link>
                 </div>
               </div>
-              <div className={`mobile-sub-dropdown ${mobileDatesOpen ? "active" : "" }`}>
-                <a href="#" className="mobile-sub-btn" onClick={(e) => {e.preventDefault(); setMobileDatesOpen(!mobileDatesOpen);}}>Dates<i className="fa fa-angle-down"></i></a>
+              <div className={`mobile-sub-dropdown ${mobileDatesOpen ? "active" : ""}`}>
+                <a href="#" className="mobile-sub-btn" onClick={(e) => {
+                  e.preventDefault();
+                  setMobileDatesOpen(!mobileDatesOpen);
+                }}>
+                  Dates<i className="fa fa-angle-down"></i>
+                </a>
                 <div className="mobile-sub-content">
                   <Link href="/shop?category=Premium%20Dates" onClick={closeMobileMenu}>Premium Dates</Link>
                   <Link href="/shop?category=Dry%20Dates" onClick={closeMobileMenu}>Dry Dates</Link>
@@ -510,45 +633,66 @@ export default function Header() {
               <Link href="/shop?category=Jumbo%20and%20Premium" onClick={closeMobileMenu}>Jumbo & Premium</Link>
               <Link href="/shop?category=Powders" onClick={closeMobileMenu}>Powders</Link>
               <Link href="/shop?category=Bulk%2FWholesale" onClick={closeMobileMenu}>Bulk / Wholesale</Link>
-              <Link href="/shop?category=Hambers"onClick={closeMobileMenu}>Hambers</Link>
+              <Link href="/shop?category=Hambers" onClick={closeMobileMenu}>Hambers</Link>
             </div>
           </div>
           <Link href="/shop" onClick={closeMobileMenu}>SHOP</Link>
           <Link href="/contact" onClick={closeMobileMenu}>CONTACT US</Link>
           <Link href="#">BLOGS</Link>
-          <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">BUY WHOLESALE</a>
+          <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">
+            BUY WHOLESALE
+          </a>
         </div>
         <div className="mobile-login">
           {loggedIn ? (
-            <button type="button" onClick={logout}><i className="fa fa-sign-out"></i>LOGOUT</button>
+            <button type="button" onClick={logout}>
+              <i className="fa fa-sign-out"></i>LOGOUT
+            </button>
           ) : (
-            <a href="#" onClick={(e) => {e.preventDefault(); setMobileMenuOpen(false); setLoginOpen(true);}}><i className="fa fa-user"></i>LOGIN / REGISTER</a>
+            <a href="#" onClick={(e) => {
+              e.preventDefault();
+              setMobileMenuOpen(false);
+              setLoginOpen(true);
+            }} >
+              <i className="fa fa-user"></i>LOGIN / REGISTER
+            </a>
           )}
         </div>
-      </div> 
+      </div>
       <div className="floating-contact">
         <div className="contact-text-box">Contact Us</div>
         <div className="main-contact-btn" onClick={() => setContactOpen(!contactOpen)}>
           <i className="fa fa-message"></i>
         </div>
-        <div className={`contact-items ${contactOpen ? "active" : "" }`}>
-          <a href={`tel:${phoneNumber}`} className="contact-btn phone-btn"><i className="fa fa-phone"></i></a>
-          <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="contact-btn whatsapp-btn"><i className="fa-brands fa-whatsapp"></i></a>
-          <a href="https://www.instagram.com/crackxcrunch?stkn=aHpydjZlczh0YnNy" target="_blank" rel="noopener noreferrer" className="contact-btn instagram-btn"><i className="fa-brands fa-instagram"></i></a>
+        <div className={`contact-items ${contactOpen ? "active" : ""}`}>
+          <a href={`tel:${phoneNumber}`} className="contact-btn phone-btn">
+            <i className="fa fa-phone"></i>
+          </a>
+          <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="contact-btn whatsapp-btn">
+            <i className="fa-brands fa-whatsapp"></i>
+          </a>
+          <a href="https://www.instagram.com/crackxcrunch?stkn=aHpydjZlczh0YnNy" target="_blank" rel="noopener noreferrer" className="contact-btn instagram-btn">
+            <i className="fa-brands fa-instagram"></i>
+          </a>
         </div>
       </div>
-      <div className={`cart-overlay ${cartOpen ? "show" : "" }`} onClick={() => setCartOpen(false)}></div>
-      <div className={`cart-popup ${cartOpen ? "show" : ""}`} onMouseEnter={() => {
-        clearTimeout(cartCloseTimer.current);
-      }} onMouseLeave={() => {
-        clearTimeout(cartCloseTimer.current);
-        cartCloseTimer.current = setTimeout(() => {
-          setCartOpen(false);
-        }, 4000);
-      }}>
+      <div className={`cart-overlay ${cartOpen ? "show" : ""}`} onClick={() => setCartOpen(false)}></div>
+      <div className={`cart-popup ${cartOpen ? "show" : ""}`}
+        onMouseEnter={() => {
+          clearTimeout(cartCloseTimer.current);
+        }}
+        onMouseLeave={() => {
+          clearTimeout(cartCloseTimer.current);
+          cartCloseTimer.current = setTimeout(() => {
+            setCartOpen(false);
+          }, 4000);
+        }}
+      >
         <div className="cart-header">
           <h3>Shopping Cart</h3>
-          <span className="cart-close-btn" onClick={() => setCartOpen(false)}>×</span>
+          <span className="cart-close-btn" onClick={() => setCartOpen(false)} >
+            ×
+          </span>
         </div>
         <div className="cart-body">
           {cart.length > 0 ? (
@@ -561,17 +705,80 @@ export default function Header() {
                     <p>Weight : {item.weight}</p>
                     <p>Quantity : {item.quantity}</p>
                     <strong>₹{item.final_price}</strong>
-                    <button type="button" className="remove-btn" onClick={() => removeCartItem(index)}>Remove</button>
+                    <button type="button" className="remove-btn" onClick={() => removeCartItem(index)} >
+                      Remove
+                    </button>
                   </div>
                 </div>
               ))}
               <div className="cart-total">
+                {freeShippingMinimum > 0 && (
+                  <div
+                    style={{
+                      marginBottom: "15px",
+                      padding: "12px",
+                      background: "#f8f8f8",
+                      borderRadius: "6px",
+                    }}
+                  >
+                    {amountRemaining > 0 ? (
+                      <p
+                        style={{
+                          margin: "0 0 10px",
+                          fontSize: "13px",
+                          color: "#333",
+                          lineHeight: "1.5",
+                        }}
+                      >
+                        Add{" "}
+                        <strong>
+                          ₹{amountRemaining.toFixed(2)}
+                        </strong>{" "}
+                        more to get <strong>FREE SHIPPING!</strong>
+                      </p>
+                    ) : (
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: "13px",
+                          color: "#16833b",
+                          fontWeight: "600",
+                        }}
+                      >
+                        🎉 Congratulations! Your order is eligible for FREE SHIPPING!
+                      </p>
+                    )}
+                    <div
+                      style={{
+                        width: "100%",
+                        height: "7px",
+                        background: "#ddd",
+                        borderRadius: "10px",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${shippingProgress}%`,
+                          height: "100%",
+                          background: "#16833b",
+                          borderRadius: "10px",
+                          transition: "width 0.3s ease",
+                        }}
+                      ></div>
+                    </div>
+                  </div>
+                )}
                 <h3>
                   <span>Total</span>
                   <span>₹{cartTotal.toFixed(2)}</span>
                 </h3>
-                <Link href="/cart" className="view-cart-btn" onClick={() => setCartOpen(false)}>View Cart</Link>
-                <Link href="/checkout" className="checkout-btn" onClick={() => setCartOpen(false)}>Checkout</Link>
+                <Link href="/cart" className="view-cart-btn" onClick={() => setCartOpen(false)} >
+                  View Cart
+                </Link>
+                <Link href="/checkout" className="checkout-btn" onClick={() => setCartOpen(false)} >
+                  Checkout
+                </Link>
               </div>
             </>
           ) : (
@@ -583,6 +790,29 @@ export default function Header() {
           )}
         </div>
       </div>
+      {freeShippingMinimum > 0 && (
+        <div
+          style={{
+            position: "fixed",
+            bottom: "0",
+            left: "0",
+            width: "100%",
+            padding: "10px",
+            textAlign: "center",
+            background: "#f5deb3",
+            color: "#222",
+            fontSize: "13px",
+            fontWeight: "600",
+            zIndex: "9997",
+          }}
+        >
+          {cartTotal >= freeShippingMinimum
+            ? "🎉 Your cart qualifies for FREE SHIPPING!"
+            : cartTotal > 0
+            ? `Add ₹${amountRemaining.toFixed(2)} more to your cart to get FREE SHIPPING!`
+            : `Shop for ₹${freeShippingMinimum.toFixed(2)} or more and get FREE SHIPPING!`}
+        </div>
+      )}
       <style jsx global>{`
         * {
           box-sizing: border-box;

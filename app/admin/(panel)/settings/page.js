@@ -8,6 +8,7 @@ export default function SettingsPage() {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [freeShippingAmount, setFreeShippingAmount] = useState("");
   const [logo, setLogo] = useState(null);
   const [logoUrl, setLogoUrl] = useState("");
   const [logoPreview, setLogoPreview] = useState("");
@@ -32,6 +33,7 @@ export default function SettingsPage() {
         setAddress(settings.address || "");
         setUsername(settings.username || "");
         setEmail(settings.email || "");
+        setFreeShippingAmount(settings.freeShippingAmount != null ? String(settings.freeShippingAmount) : "");
         if (settings.logo) {
           if (settings.logo.startsWith("http://") || settings.logo.startsWith("https://") || settings.logo.startsWith("/")) {
             setLogoUrl(settings.logo);
@@ -81,6 +83,10 @@ export default function SettingsPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
+    if (freeShippingAmount.trim() !== "" && (!Number.isFinite(Number(freeShippingAmount)) || Number(freeShippingAmount) < 0)) {
+      alert("Please enter a valid free shipping amount.");
+      return;
+    }
     try {
       setSaving(true);
       const formData = new FormData();
@@ -91,6 +97,7 @@ export default function SettingsPage() {
       formData.append("username", username);
       formData.append("email", email);
       formData.append("password", password);
+      formData.append("freeShippingAmount", freeShippingAmount);
       if (logo) {
         formData.append("logo", logo);
       }
@@ -115,7 +122,9 @@ export default function SettingsPage() {
       setLogoPreview("");
       setPassword("");
       const fileInput = document.getElementById("business-logo");
-      if (fileInput) fileInput.value = "";
+      if (fileInput) {
+        fileInput.value = "";
+      }
     } catch (error) {
       console.error("SAVE SETTINGS ERROR:", error);
       alert("Failed to save settings");
@@ -184,28 +193,38 @@ export default function SettingsPage() {
           </div>
           <div className="form-grid">
             <div className="form-group">
-              <label htmlFor="phone">
-                Phone Number
-              </label>
-              <input id="phone" type="tel" placeholder="Enter phone number" value={phone} onChange={(e) => setPhone(e.target.value)}/>
+              <label htmlFor="phone">Phone Number</label>
+              <input id="phone" type="tel" placeholder="Enter phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
             <div className="form-group">
-              <label htmlFor="gst">
-                GST Number
-              </label>
-              <input id="gst" type="text" placeholder="Enter GST number" value={gst} onChange={(e) => setGst(e.target.value)}/>
+              <label htmlFor="gst">GST Number</label>
+              <input id="gst" type="text" placeholder="Enter GST number" value={gst} onChange={(e) => setGst(e.target.value)} />
             </div>
             <div className="form-group">
               <label htmlFor="fssai">
                 FSSAI Certificate Number
               </label>
-              <input id="fssai" type="text" placeholder="Enter FSSAI certificate number" value={fssai} onChange={(e) => setFssai(e.target.value)} />
+              <input id="fssai" type="text" placeholder="Enter FSSAI certificate number" 
+                value={fssai} onChange={(e) => setFssai(e.target.value)} 
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="freeShippingAmount">
+                Free Shipping Amount (₹)
+              </label>
+              <input id="freeShippingAmount" type="number" min="0" step="0.01" placeholder="Enter your amount" 
+                value={freeShippingAmount} onChange={(e) => setFreeShippingAmount(e.target.value)}
+              />
+              <small>
+                Customers who purchase this amount or more
+                will get free shipping.
+              </small>
             </div>
             <div className="form-group full-width">
-              <label htmlFor="address">
-                Business Address
-              </label>
-              <textarea id="address" placeholder="Enter complete business address" value={address} onChange={(e) => setAddress(e.target.value)} />
+              <label htmlFor="address">Business Address</label>
+              <textarea id="address" placeholder="Enter complete business address" value={address} 
+                onChange={(e) => setAddress(e.target.value)} 
+              />
             </div>
           </div>
           <div className="section-heading account-heading">
@@ -214,23 +233,17 @@ export default function SettingsPage() {
           </div>
           <div className="form-grid">
             <div className="form-group">
-              <label htmlFor="username">
-                Username
-              </label>
+              <label htmlFor="username">Username</label>
               <input id="username" type="text" placeholder="Enter username" value={username} onChange={(e) => setUsername(e.target.value)} />
             </div>
             <div className="form-group">
-              <label htmlFor="email">
-                Email ID
-              </label>
+              <label htmlFor="email">Email ID</label>
               <input id="email" type="email" placeholder="Enter email address" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="form-group full-width">
-              <label htmlFor="password">
-                New Password
-              </label>
-              <input id="password" type="password" name="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} 
-                placeholder="Leave blank to keep current password"
+              <label htmlFor="password">New Password</label>
+              <input id="password" type="password" name="password" autoComplete="new-password"
+                value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Leave blank to keep current password"
               />
               <small>
                 Only enter a password if you want to change it.
@@ -260,7 +273,7 @@ export default function SettingsPage() {
               </span>
               <div className="logo-preview">
                 {logoPreview ? (
-                  <img src={logoPreview} alt="New Logo Preview"/>
+                  <img src={logoPreview} alt="New Logo Preview" />
                 ) : logoUrl ? (
                   <img src={logoUrl} alt="Business Logo" />
                 ) : (
@@ -273,16 +286,14 @@ export default function SettingsPage() {
             </div>
           </div>
           <div className="button-area">
-            <button type="submit" className="save-button" disabled={saving}>
+            <button type="submit" className="save-button" disabled={saving} >
               {saving ? (
                 <>
-                  <span className="button-spinner" />
-                  Saving...
+                  <span className="button-spinner" />Saving...
                 </>
               ) : (
                 <>
-                  <span>✓</span>
-                  Save Changes
+                  <span>✓</span>Save Changes
                 </>
               )}
             </button>

@@ -22,6 +22,7 @@ export async function GET() {
             phone: 1,
             gst: 1,
             fssai: 1,
+            freeShippingAmount: 1,
             address: 1,
             logo: 1,
           },
@@ -35,6 +36,7 @@ export async function GET() {
           phone: "",
           gst: "",
           fssai: "",
+          freeShippingAmount: "",
           address: "",
           logo: "",
           username: "",
@@ -48,6 +50,7 @@ export async function GET() {
         phone: admin.phone || "",
         gst: admin.gst || "",
         fssai: admin.fssai || "",
+        freeShippingAmount: admin.freeShippingAmount != null ? String(admin.freeShippingAmount) : "",
         address: admin.address || "",
         logo: admin.logo || "",
         username: session?.isLoggedIn && session?.adminId ? admin.username || "" : "",
@@ -57,7 +60,10 @@ export async function GET() {
   } catch (error) {
     console.error("Settings GET error:", error);
     return Response.json(
-      { success: false, message: "Failed to fetch settings" },
+      {
+        success: false,
+        message: "Failed to fetch settings",
+      },
       { status: 500 }
     );
   }
@@ -66,7 +72,7 @@ export async function PUT(request) {
   try {
     const { getSession } = await import("@/lib/session");
     const session = await getSession();
-    if (!session.isLoggedIn || !session.adminId) {
+    if (!session?.isLoggedIn || !session?.adminId) {
       return Response.json(
         {
           success: false,
@@ -92,7 +98,22 @@ export async function PUT(request) {
     const username = formData.get("username") || "";
     const email = formData.get("email") || "";
     const password = formData.get("password") || "";
+    const freeShippingAmount = formData.get("freeShippingAmount");
     const logoFile = formData.get("logo");
+    let shippingAmount = "";
+    if (freeShippingAmount !== null && String(freeShippingAmount).trim() !== "") {
+      const parsedAmount = Number(freeShippingAmount);
+      if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+        return Response.json(
+          {
+            success: false,
+            message: "Please enter a valid free shipping amount.",
+          },
+          { status: 400 }
+        );
+      }
+      shippingAmount = parsedAmount;
+    }
     const client = await clientPromise;
     const db = client.db("crackncrunch");
     const admin = await db.collection("admins").findOne({
@@ -112,6 +133,7 @@ export async function PUT(request) {
       gst,
       fssai,
       address,
+      freeShippingAmount: shippingAmount,
       username: username || admin.username,
       email,
       updatedAt: new Date(),
@@ -135,7 +157,11 @@ export async function PUT(request) {
           { status: 400 }
         );
       }
-      const uploadDir = path.join(process.cwd(), "public", "uploads");
+      const uploadDir = path.join(
+        process.cwd(),
+        "public",
+        "uploads"
+      );
       await fs.mkdir(uploadDir, {
         recursive: true,
       });
@@ -147,7 +173,10 @@ export async function PUT(request) {
       updateData.logo = "/uploads/" + fileName;
     }
     if (password && password.trim() !== "") {
-      updateData.password = await bcrypt.hash(password, 10);
+      updateData.password = await bcrypt.hash(
+        password,
+        10
+      );
     }
     await db.collection("admins").updateOne(
       {
@@ -163,6 +192,7 @@ export async function PUT(request) {
       success: true,
       message: "Settings saved successfully!",
       logo: updateData.logo || admin.logo || "",
+      freeShippingAmount: shippingAmount,
     });
   } catch (error) {
     console.error("UPDATE SETTINGS ERROR:", error);

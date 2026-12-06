@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 const SHIPPING_CHARGE = 60;
-const BANNER_IMAGE = "/images/checkout-banner.jpg";
 const EMPTY_FORM = {
   fullname: "",
   mobile: "",
@@ -32,7 +31,9 @@ function getItemPrice(item) {
   return Number(item.final_price ?? item.finalPrice ?? item.offerPrice ?? item.offer_price ?? item.price ?? 0);
 }
 function getItemTotal(item) {
-  return getItemPrice(item);
+  const price = getItemPrice(item);
+  const quantity = Math.max(1, Number(item.quantity) || 1);
+  return price * quantity;
 }
 export default function CheckoutPage() {
   const router = useRouter();
@@ -43,11 +44,12 @@ export default function CheckoutPage() {
   const [showAddressConfirm, setShowAddressConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [freeShippingAmount, setFreeShippingAmount] = useState(0);
   useEffect(() => {
     try {
       const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
       const loggedIn = localStorage.getItem("logged_in");
-      if (loggedIn !== "true" && !savedUser.id && !savedUser._id) {
+      if (loggedIn !== "true" && !savedUser.id && !savedUser._id && !savedUser.logged_in) {
         router.replace("/register?redirect=/checkout");
         return;
       }
@@ -68,22 +70,19 @@ export default function CheckoutPage() {
           "mobileNumber",
         ]),
         email: getUserValue(savedUser, ["email"]),
-        address:
-          savedCheckout.address ||
-          getUserValue(savedUser, [
-            "address",
-            "fullAddress",
-            "deliveryAddress",
-          ]),
+        address: savedCheckout.address || getUserValue(savedUser, [
+          "address",
+          "fullAddress",
+          "deliveryAddress",
+        ]),
         state: savedCheckout.state || getUserValue(savedUser, ["state", "userState"]),
         country: savedCheckout.country || getUserValue(savedUser, ["country"]) || "India",
-        pincode: savedCheckout.pincode ||
-        getUserValue(savedUser, [
-            "pincode",
-            "pinCode",
-            "postalCode",
-            "zipCode",
-          ]),
+        pincode: savedCheckout.pincode || getUserValue(savedUser, [
+          "pincode",
+          "pinCode",
+          "postalCode",
+          "zipCode",
+        ]),
       });
     } catch (err) {
       console.error("Checkout loading error:", err);
@@ -91,9 +90,21 @@ export default function CheckoutPage() {
     } finally {
       setLoading(false);
     }
+    fetch("/api/admin/settings", {
+      cache: "no-store",
+    })
+    .then((res) => res.json()).then((data) => {
+      if (data.success) {
+        setFreeShippingAmount(Number(data.settings?.freeShippingAmount ?? data.freeShippingAmount ?? 0));
+      }
+    })
+    .catch((err) => {
+      console.error("Free shipping settings error:", err);
+    });
   }, [router]);
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0);
-  const total = subtotal + SHIPPING_CHARGE;
+  const shippingCharge = cart.length === 0 ? 0 : freeShippingAmount > 0 && subtotal >= freeShippingAmount ? 0 : SHIPPING_CHARGE;
+  const total = subtotal + shippingCharge;
   function handleChange(event) {
     const { name, value } = event.target;
     setForm((previous) => ({
@@ -155,7 +166,7 @@ export default function CheckoutPage() {
         "checkoutSummary",
         JSON.stringify({
           subtotal,
-          shipping: SHIPPING_CHARGE,
+          shipping: shippingCharge,
           total,
         })
       );
@@ -203,7 +214,7 @@ export default function CheckoutPage() {
       <section className="checkout-banner">
         <img className="checkout-banner-image" src="/uploads/Checkout.png" alt="Checkout banner" onError={(event) => {
           event.currentTarget.style.display = "none";
-        }}/>
+        }} />
         <div className="checkout-banner-overlay">
           <div className="checkout-banner-content">
             <h1>Checkout</h1>
@@ -222,7 +233,9 @@ export default function CheckoutPage() {
         <header className="checkout-title">
           <div>
             <h2>Delivery &amp; Payment</h2>
-            <p>Confirm your delivery details before placing your order.</p>
+            <p>
+              Confirm your delivery details before placing your order.
+            </p>
           </div>
           <div className="checkout-secure-badge">
             <span>🔒</span> Secure Checkout
@@ -259,13 +272,15 @@ export default function CheckoutPage() {
                   </div>
                   <div className="checkout-field full-width">
                     <label htmlFor="email">Email Address</label>
-                    <input id="email" type="email" value={form.email} readOnly/>
+                    <input id="email" type="email" value={form.email} readOnly />
                   </div>
                   <div className="checkout-field full-width">
                     <label htmlFor="address">
                       Delivery Address <span>*</span>
                     </label>
-                    <textarea id="address" name="address" value={form.address} onChange={handleChange} placeholder="Enter your complete delivery address" rows={4} required/>
+                    <textarea id="address" name="address" value={form.address} onChange={handleChange}
+                      placeholder="Enter your complete delivery address" rows={4} required
+                    />
                   </div>
                   <div className="checkout-field">
                     <label htmlFor="state">
@@ -280,10 +295,11 @@ export default function CheckoutPage() {
                     <input id="pincode" name="pincode" type="text" inputMode="numeric" autoComplete="postal-code" value={form.pincode} onChange={(event) => {
                       const value = event.target.value.replace(/\D/g, "").slice(0, 6);
                       setForm((previous) => ({
-                        ...previous, pincode: value,
+                        ...previous,
+                        pincode: value,
                       }));
                       setError("");
-                    }} maxLength={6} placeholder="6-digit pincode" required/>
+                    }} maxLength={6} placeholder="6-digit pincode" required />
                   </div>
                   <div className="checkout-field full-width">
                     <label htmlFor="country">Country</label>
@@ -311,17 +327,22 @@ export default function CheckoutPage() {
                     const name = item.product_title || item.productName || item.product_name || item.name || "Product";
                     const image = item.product_image || item.productImage || item.image || "/uploads/no-image.png";
                     return (
-                      <div className="checkout-item" key={`${item.product_id || item._id || item.id || name} - ${item.weight || ""}-${index}`}>
+                      <div className="checkout-item" key={`${item.product_id || item._id || item.id || name}-${item.weight || ""}-${index}`} >
                         <div className="checkout-item-image">
                           <img src={image} alt={name} onError={(event) => {
                             event.currentTarget.onerror = null;
                             event.currentTarget.src = "/uploads/no-image.png";
-                          }}/>
+                          }} />
                         </div>
                         <div className="checkout-item-details">
                           <h4>{name}</h4>
-                          {item.weight && <p>Weight: {item.weight}</p>}
-                          <p>Quantity: {Math.max(1, Number(item.quantity) || 1)}</p>
+                          {item.weight && (
+                            <p>Weight: {item.weight}</p>
+                          )}
+                          <p>
+                            Quantity:{" "}
+                            {Math.max(1, Number(item.quantity) || 1)}
+                          </p>
                         </div>
                         <strong className="checkout-item-price">
                           {formatPrice(getItemTotal(item))}
@@ -350,8 +371,22 @@ export default function CheckoutPage() {
                 </div>
                 <div className="checkout-summary-row">
                   <span>Shipping</span>
-                  <strong>{formatPrice(SHIPPING_CHARGE)}</strong>
+                  <strong>
+                    {shippingCharge === 0 ? "FREE" : formatPrice(shippingCharge)}
+                  </strong>
                 </div>
+                {shippingCharge === 0 && (
+                  <p className="checkout-free-shipping">
+                    Congratulations! You are eligible for FREE Shipping.
+                  </p>
+                )}
+                {freeShippingAmount > 0 &&
+                  subtotal < freeShippingAmount && (
+                    <p className="checkout-shipping-progress">
+                      Shop for {formatPrice(freeShippingAmount - subtotal)} more
+                      to get FREE Shipping.
+                    </p>
+                  )}
                 <div className="checkout-summary-total">
                   <span>Total</span>
                   <strong>{formatPrice(total)}</strong>
@@ -360,11 +395,16 @@ export default function CheckoutPage() {
                   <div className="checkout-payment-heading">
                     <div className="checkout-payment-title">
                       <input type="radio" name="paymentMethod" checked readOnly aria-label="Credit Card, Debit Card or NetBanking" />
-                      <span>UPI/Credit Card/Debit Card/NetBaning</span>
+                      <span>
+                        UPI/Credit Card/Debit Card/NetBanking
+                      </span>
                     </div>
                     <img src="https://cdn.razorpay.com/static/assets/logo/rzp_payment_icon.svg" alt="Razorpay" />
                   </div>
-                    <p> Pay securely by Credit or Debit card or Internet Banking through Razorpay.</p>
+                  <p>
+                    Pay securely by Credit or Debit card or Internet Banking
+                    through Razorpay.
+                  </p>
                 </div>
                 <label className="checkout-terms">
                   <input type="checkbox" checked={termsAccepted} onChange={(event) =>
@@ -394,10 +434,14 @@ export default function CheckoutPage() {
       {showAddressConfirm && (
         <div className="checkout-modal-overlay" onClick={() => {
           if (!submitting) setShowAddressConfirm(false);
-        }} >
-          <section className="checkout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-confirm-title" onClick={(event) => event.stopPropagation()}>
+        }}>
+          <section className="checkout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-confirm-title"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="checkout-confirm-icon">📍</div>
-            <h2 id="checkout-confirm-title">Confirm Delivery Address</h2>
+            <h2 id="checkout-confirm-title">
+              Confirm Delivery Address
+            </h2>
             <p className="checkout-confirm-description">
               Is this address correct? Confirm it to continue to payment.
             </p>
@@ -427,7 +471,7 @@ export default function CheckoutPage() {
               <button type="button" className="checkout-edit-address" disabled={submitting} onClick={() => setShowAddressConfirm(false)}>
                 Go Back &amp; Edit
               </button>
-              <button type="button" className="checkout-confirm-address" disabled={submitting} onClick={confirmAddressAndContinue} >
+              <button type="button" className="checkout-confirm-address" disabled={submitting} onClick={confirmAddressAndContinue}>
                 {submitting ? "Please wait..." : "OK, Continue"}
               </button>
             </div>
@@ -1014,6 +1058,18 @@ export default function CheckoutPage() {
         .checkout-edit-address:disabled, .checkout-confirm-address:disabled {
           opacity: 0.65;
           cursor: not-allowed;
+        }
+        .checkout-free-shipping {
+          margin: 10px 0;
+          color: #198754;
+          font-size: 12px;
+          line-height: 1.6;
+        }
+        .checkout-shipping-progress {
+          margin: 10px 0;
+          color: #d96815;
+          font-size: 12px;
+          line-height: 1.6;
         }
         @keyframes checkoutModalEnter {
           from {

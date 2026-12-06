@@ -142,8 +142,9 @@ export default function Footer() {
           transform: scale(1.2);
         }
         .footer-bottom {
-          text-align: center;
-          margin-top: 20px;
+         text-align: center;
+          margin-top: 5px;
+          margin-bottom: 15px;
           padding: 12px;
           font-size: 13px;
           color: #2f2f2f;
@@ -175,6 +176,7 @@ export default function Footer() {
           .footer-bottom {
             font-size: 12px;
             line-height: 1.5;
+            margin-top: 5px;
           }
         }
         @media (max-width: 480px) {

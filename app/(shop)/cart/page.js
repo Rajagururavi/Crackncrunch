@@ -4,6 +4,7 @@ import Link from "next/link";
 export default function CartPage() {
   const [cart, setCart] = useState([]);
   const [loaded, setLoaded] = useState(false);
+  const [freeShippingAmount, setFreeShippingAmount] = useState(0);
   useEffect(() => {
     try {
       const savedCart = localStorage.getItem("cart");
@@ -15,12 +16,31 @@ export default function CartPage() {
       setLoaded(true);
     }
   }, []);
+  useEffect(() => {
+    const loadShippingSettings = async () => {
+      try {
+        const response = await fetch("/api/admin/settings", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error("Failed to load shipping settings");
+        }
+        const data = await response.json();
+        const amount = Number(data.settings?.freeShippingAmount ?? data.freeShippingAmount ?? 0);
+        setFreeShippingAmount(Number.isFinite(amount) ? amount : 0);
+      } catch (error) {
+        console.error("Shipping settings error:", error);
+      }
+    };
+    loadShippingSettings();
+  }, []);
   const saveCart = (updatedCart) => {
     setCart(updatedCart);
     localStorage.setItem("cart", JSON.stringify(updatedCart));
+    window.dispatchEvent(new Event("cartUpdated"));
   };
-  const cartTotal = cart.reduce((total, item) => total + (Number(item.final_price) || 0), 0);
-  const shippingCharge = cart.length > 0 ? 60 : 0;
+  const cartTotal = cart.reduce((total, item) => total + (Number(item.final_price) || 0) * (Number(item.quantity) || 1), 0);
+  const shippingCharge = cart.length === 0 ? 0 : freeShippingAmount > 0 && cartTotal >= freeShippingAmount ? 0 : 60;
   const grandTotal = cartTotal + shippingCharge;
   const removeCartItem = (index) => {
     const updatedCart = cart.filter((_, i) => i !== index);
@@ -70,7 +90,9 @@ export default function CartPage() {
                 <div className="price">
                   ₹{(Number(item.final_price) || 0).toFixed(2)}
                 </div>
-                <button type="button" className="remove-btn" onClick={() => removeCartItem(index)} >Remove</button>
+                <button type="button" className="remove-btn" onClick={() => removeCartItem(index)}>
+                  Remove
+                </button>
               </div>
             </div>
           ))
@@ -78,7 +100,9 @@ export default function CartPage() {
           <div className="empty">
             <h2>Your Cart is Currently Empty</h2>
             <p>
-              Before proceeding to checkout, you must add some products to your shopping cart. You will find a lot of interesting products on our Shop page.
+              Before proceeding to checkout, you must add some
+              products to your shopping cart. You will find a lot
+              of interesting products on our Shop page.
             </p>
             <Link href="/shop" className="return-shop-btn">
               Return to Shop
@@ -92,7 +116,9 @@ export default function CartPage() {
             <h4>Apply Coupon</h4>
             <form onSubmit={(e) => e.preventDefault()}>
               <input type="text" placeholder="Enter coupon code" disabled />
-              <button type="button" disabled>Apply</button>
+              <button type="button" disabled>
+                Apply
+              </button>
             </form>
           </div>
           <div className="summary-box">
@@ -103,17 +129,21 @@ export default function CartPage() {
             </div>
             <div className="line">
               <span>Shipping</span>
-              <span>₹{shippingCharge.toFixed(2)}</span>
+              <span>
+                ₹{shippingCharge.toFixed(2)}
+              </span>
             </div>
             <p className="shipping-note">
-              A flat shipping charge of ₹60 will be added to your total.
+              {shippingCharge === 0 ? "Congratulations! You got FREE shipping!" : "A flat shipping charge of ₹60 will be added to your total."}
             </p>
             <hr />
             <div className="line total">
               <span>Total</span>
               <span>₹{grandTotal.toFixed(2)}</span>
             </div>
-            <Link href="/checkout" className="checkout-btn">Proceed to Checkout</Link>
+            <Link href="/checkout" className="checkout-btn">
+              Proceed to Checkout
+            </Link>
           </div>
         </section>
       )}
@@ -134,7 +164,7 @@ export default function CartPage() {
         }
         .terms-banner {
           width: 100%;
-          height: 300px; /* Banner height reduce */
+          height: 300px;
           margin: 145px auto 0;
           position: relative;
           overflow: hidden;
@@ -145,7 +175,7 @@ export default function CartPage() {
           width: 100%;
           height: 100%;
           object-fit: fill;
-         object-position: center;
+          object-position: center;
         }
         .terms-banner::before {
           content: "";
@@ -343,6 +373,11 @@ export default function CartPage() {
           border: none;
           border-top: 1px solid #eee;
           margin: 15px 0;
+        }
+        .shipping-note {
+          color: #1a8f3c;
+          font-size: 13px;
+          margin: 8px 0 15px;
         }
         .checkout-btn {
           display: block;
