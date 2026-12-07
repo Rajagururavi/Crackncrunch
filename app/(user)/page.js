@@ -2097,7 +2097,7 @@ export default function HomePage() {
         }
         @media (max-width: 480px) {
           .hero-banner {
-            margin-top: 90px;
+            margin-top: 95px;
           }
         }
         @media (max-width: 359px) {
