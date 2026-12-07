@@ -4,6 +4,7 @@ import Link from "next/link";
 export default function Header() {
   const [loginOpen, setLoginOpen] = useState(false);
   const loginRef = useRef(null);
+  const userMenuRef = useRef(null);
   const [passwordShow, setPasswordShow] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -291,20 +292,38 @@ export default function Header() {
       window.removeEventListener("cartUpdated", updateCart);
     };
   }, []);
+  useEffect(() => {
+    const handleUserMenuOutsideClick = (event) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+        setUserMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handleUserMenuOutsideClick);
+    return () => {
+      document.removeEventListener("pointerdown", handleUserMenuOutsideClick);
+    };
+  }, []);
   return (
     <>
       <div className="top-navbar">
         <div className="scroll-text">
           <marquee>
-            Nuts • Dry Fruits • Dates • Seeds • Berries • Mixes • Flavoured
-            Nuts • Combos • Premium • Powders • Hampers
+            {
+              Number(settings.freeShippingAmount) > 0 && `🚚 FREE SHIPPING ON ORDERS ABOVE ₹ ${Number(
+              settings.freeShippingAmount).toLocaleString("en-IN")} 🎉`
+            }
           </marquee>
         </div>
         <div className="auth-links">
           {loggedIn ? (
-            <div className="user-menu">
+            <div className="user-menu" ref={userMenuRef}>
               <button className="user-btn" type="button" onClick={() => setUserMenuOpen(!userMenuOpen)} >
-                {fullName || "User"}
+                <span className="desktop-user-name">
+                  {fullName || "User"}
+                </span>
+                <span className="mobile-user-name">
+                  {(fullName || "User").trim().slice(0, 2).toUpperCase()}
+                </span>
                 <i className="fa fa-angle-down"></i>
               </button>
               <div className={`user-dropdown ${userMenuOpen ? "show" : ""}`}>
@@ -806,11 +825,11 @@ export default function Header() {
             zIndex: "9997",
           }}
         >
-          {cartTotal >= freeShippingMinimum
-            ? "🎉 Your cart qualifies for FREE SHIPPING!"
-            : cartTotal > 0
-            ? `Add ₹${amountRemaining.toFixed(2)} more to your cart to get FREE SHIPPING!`
-            : `Shop for ₹${freeShippingMinimum.toFixed(2)} or more and get FREE SHIPPING!`}
+          {
+          cartTotal >= freeShippingMinimum ? "🎉 Yay! Free Shipping Unlocked!" : cartTotal > 0
+          ? `Add ₹${amountRemaining.toFixed(2)} more for Free Shipping!`
+          : `Free Shipping on orders above ₹${freeShippingMinimum.toFixed(2)}!`
+        }
         </div>
       )}
       <style jsx global>{`
@@ -1708,6 +1727,12 @@ export default function Header() {
           box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
           z-index: 1000000;
         }
+          .mobile-user-name {
+            display: none;
+          }
+          .desktop-user-name {
+            display: inline;
+          }
         @media screen and (max-width: 1100px) {
           .nav-container {
             max-width: 100%;
@@ -1734,6 +1759,12 @@ export default function Header() {
             width: 100%;
             max-width: 100%;
             overflow-x: hidden;
+          }
+          .desktop-user-name {
+            display: none;
+          }
+          .mobile-user-name {
+            display: inline;
           }
           .mobile-search-box {
             display: block;
