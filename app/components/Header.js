@@ -2135,7 +2135,7 @@ export default function Header() {
           }
           .scroll-text marquee {
             font-size: 15px;
-            font-weight: 800;
+            font-weight: 1000;
             letter-spacing: 0.5px;
           }
           .auth-links {
