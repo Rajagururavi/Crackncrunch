@@ -2,7 +2,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-const SHIPPING_CHARGE = 60;
 const EMPTY_FORM = {
   fullname: "",
   mobile: "",
@@ -45,6 +44,7 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [freeShippingAmount, setFreeShippingAmount] = useState(0);
+  const [shippingCharges, setShippingCharges] = useState(0);
   useEffect(() => {
     try {
       const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
@@ -90,20 +90,29 @@ export default function CheckoutPage() {
     } finally {
       setLoading(false);
     }
-    fetch("/api/admin/settings", {
-      cache: "no-store",
-    })
-    .then((res) => res.json()).then((data) => {
-      if (data.success) {
-        setFreeShippingAmount(Number(data.settings?.freeShippingAmount ?? data.freeShippingAmount ?? 0));
-      }
-    })
-    .catch((err) => {
-      console.error("Free shipping settings error:", err);
-    });
   }, [router]);
+  useEffect(() => {
+    const loadShippingSettings = async () => {
+      try {
+        const response = await fetch("/api/admin/settings", {
+          cache: "no-store",
+        });
+        if (!response.ok) {
+          throw new Error("Failed to load shipping settings");
+        }
+        const data = await response.json();
+        const freeAmount = Number(data.settings?.freeShippingAmount ?? data.freeShippingAmount ?? 0);
+        const charge = Number(data.settings?.shippingCharges ?? data.shippingCharges ?? 0);
+        setFreeShippingAmount(Number.isFinite(freeAmount) ? freeAmount : 0);
+        setShippingCharges(Number.isFinite(charge) ? charge : 0);
+      } catch (err) {
+        console.error("Shipping settings error:", err);
+      }
+    };
+    loadShippingSettings();
+  }, []);
   const subtotal = cart.reduce((sum, item) => sum + getItemTotal(item), 0);
-  const shippingCharge = cart.length === 0 ? 0 : freeShippingAmount > 0 && subtotal >= freeShippingAmount ? 0 : SHIPPING_CHARGE;
+  const shippingCharge = cart.length === 0 ? 0 : freeShippingAmount > 0 && subtotal >= freeShippingAmount ? 0 : shippingCharges;
   const total = subtotal + shippingCharge;
   function handleChange(event) {
     const { name, value } = event.target;
@@ -146,15 +155,13 @@ export default function CheckoutPage() {
         pincode: form.pincode.trim(),
         country: form.country.trim() || "India",
       };
-      localStorage.setItem(
-        "user",
+      localStorage.setItem("user",
         JSON.stringify({
           ...savedUser,
           ...deliveryDetails,
         })
       );
-      localStorage.setItem(
-        "checkoutAddress",
+      localStorage.setItem("checkoutAddress",
         JSON.stringify({
           ...deliveryDetails,
           fullname: form.fullname,
@@ -162,8 +169,7 @@ export default function CheckoutPage() {
           email: form.email,
         })
       );
-      localStorage.setItem(
-        "checkoutSummary",
+      localStorage.setItem("checkoutSummary",
         JSON.stringify({
           subtotal,
           shipping: shippingCharge,
@@ -182,30 +188,6 @@ export default function CheckoutPage() {
       <div className="checkout-loading">
         <span className="checkout-loader" />
         <p>Loading checkout...</p>
-        <style jsx>{`
-          .checkout-loading {
-            min-height: 55vh;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            gap: 12px;
-            color: #555;
-          }
-          .checkout-loader {
-            width: 36px;
-            height: 36px;
-            border: 4px solid #eee;
-            border-top-color: #e87922;
-            border-radius: 50%;
-            animation: checkoutSpin 0.8s linear infinite;
-          }
-          @keyframes checkoutSpin {
-            to {
-              transform: rotate(360deg);
-            }
-          }
-        `}</style>
       </div>
     );
   }
@@ -237,6 +219,7 @@ export default function CheckoutPage() {
               Confirm your delivery details before placing your order.
             </p>
           </div>
+
           <div className="checkout-secure-badge">
             <span>🔒</span> Secure Checkout
           </div>
@@ -270,6 +253,7 @@ export default function CheckoutPage() {
                     <label htmlFor="mobile">Mobile Number</label>
                     <input id="mobile" value={form.mobile} readOnly />
                   </div>
+
                   <div className="checkout-field full-width">
                     <label htmlFor="email">Email Address</label>
                     <input id="email" type="email" value={form.email} readOnly />
@@ -383,8 +367,7 @@ export default function CheckoutPage() {
                 {freeShippingAmount > 0 &&
                   subtotal < freeShippingAmount && (
                     <p className="checkout-shipping-progress">
-                      Shop for {formatPrice(freeShippingAmount - subtotal)} more
-                      to get FREE Shipping.
+                      Shop for{" "} {formatPrice(freeShippingAmount - subtotal)} more to get FREE Shipping.
                     </p>
                   )}
                 <div className="checkout-summary-total">
@@ -420,7 +403,7 @@ export default function CheckoutPage() {
                     {error}
                   </div>
                 )}
-                <button className="checkout-place-order" type="submit">
+                <button className="checkout-place-order" type="submit" >
                   Place Order <span>→</span>
                 </button>
                 <p className="checkout-payment-note">
@@ -433,8 +416,11 @@ export default function CheckoutPage() {
       </div>
       {showAddressConfirm && (
         <div className="checkout-modal-overlay" onClick={() => {
-          if (!submitting) setShowAddressConfirm(false);
-        }}>
+            if (!submitting) {
+              setShowAddressConfirm(false);
+            }
+          }}
+        >
           <section className="checkout-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="checkout-confirm-title"
             onClick={(event) => event.stopPropagation()}
           >
@@ -471,7 +457,7 @@ export default function CheckoutPage() {
               <button type="button" className="checkout-edit-address" disabled={submitting} onClick={() => setShowAddressConfirm(false)}>
                 Go Back &amp; Edit
               </button>
-              <button type="button" className="checkout-confirm-address" disabled={submitting} onClick={confirmAddressAndContinue}>
+              <button type="button" className="checkout-confirm-address" disabled={submitting} onClick={confirmAddressAndContinue} >
                 {submitting ? "Please wait..." : "OK, Continue"}
               </button>
             </div>

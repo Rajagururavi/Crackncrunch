@@ -9,9 +9,12 @@ export default function SettingsPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [freeShippingAmount, setFreeShippingAmount] = useState("");
+  const [shippingCharges, setShippingCharges] = useState("");
   const [logo, setLogo] = useState(null);
   const [logoUrl, setLogoUrl] = useState("");
   const [logoPreview, setLogoPreview] = useState("");
+  const [banners, setBanners] = useState([]);
+  const [deletedBanners, setDeletedBanners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -34,15 +37,29 @@ export default function SettingsPage() {
         setUsername(settings.username || "");
         setEmail(settings.email || "");
         setFreeShippingAmount(settings.freeShippingAmount != null ? String(settings.freeShippingAmount) : "");
+        setShippingCharges(settings.shippingCharges != null ? String(settings.shippingCharges) : "");
         if (settings.logo) {
-          if (settings.logo.startsWith("http://") || settings.logo.startsWith("https://") || settings.logo.startsWith("/")) {
-            setLogoUrl(settings.logo);
+          const logoPath = settings.logo;
+          if (logoPath.startsWith("http://") || logoPath.startsWith("https://") || logoPath.startsWith("/")) {
+            setLogoUrl(logoPath);
           } else {
-            setLogoUrl(`/uploads/${settings.logo}`);
+            setLogoUrl(`/uploads/${logoPath}`);
           }
         } else {
           setLogoUrl("");
         }
+        const savedBanners = Array.isArray(settings.bannerImages) ? settings.bannerImages : [];
+        setBanners(
+          savedBanners.map((banner, index) => {
+            const url = typeof banner === "string" ? banner : banner.url || banner.image || "";
+            return {
+              id: `existing-${index}-${url}`,
+              url,
+              file: null,
+              isNew: false,
+            };
+          }).filter((banner) => banner.url)
+        );
       } catch (error) {
         console.error("LOAD SETTINGS ERROR:", error);
         alert("Failed to load settings");
@@ -59,13 +76,18 @@ export default function SettingsPage() {
       }
     };
   }, [logoPreview]);
+  useEffect(() => {
+    return () => {
+      banners.forEach((banner) => {
+        if (banner.isNew && banner.url) {
+          URL.revokeObjectURL(banner.url);
+        }
+      });
+    };
+  }, []);
   const handleLogoChange = (e) => {
     const file = e.target.files?.[0];
-    if (!file) {
-      setLogo(null);
-      setLogoPreview("");
-      return;
-    }
+    if (!file) return;
     if (!file.type.startsWith("image/")) {
       alert("Please select an image file.");
       e.target.value = "";
@@ -80,11 +102,50 @@ export default function SettingsPage() {
     const previewUrl = URL.createObjectURL(file);
     setLogoPreview(previewUrl);
   };
+  const handleBannerChange = (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    const validFiles = [];
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) {
+        alert(`${file.name}: Please select an image file.`);
+        continue;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        alert(`${file.name}: Image size must be less than 5MB.`);
+        continue;
+      }
+      validFiles.push(file);
+    }
+    const newBanners = validFiles.map((file) => ({
+      id: `${Date.now()}-${Math.random()}`,
+      url: URL.createObjectURL(file),
+      file,
+      isNew: true,
+    }));
+    setBanners((previous) => [...previous, ...newBanners]);
+    e.target.value = "";
+  };
+  const handleRemoveBanner = (banner) => {
+    if (banner.isNew) {
+      URL.revokeObjectURL(banner.url);
+    } else {
+      setDeletedBanners((previous) => [...previous, banner.url]);
+    }
+    setBanners((previous) => previous.filter((item) => item.id !== banner.id));
+  };
+  const isValidAmount = (value) => {
+    return (value.trim() === "" || (Number.isFinite(Number(value)) && Number(value) >= 0));
+  };
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
-    if (freeShippingAmount.trim() !== "" && (!Number.isFinite(Number(freeShippingAmount)) || Number(freeShippingAmount) < 0)) {
+    if (!isValidAmount(freeShippingAmount)) {
       alert("Please enter a valid free shipping amount.");
+      return;
+    }
+    if (!isValidAmount(shippingCharges)) {
+      alert("Please enter valid shipping charges.");
       return;
     }
     try {
@@ -98,9 +159,16 @@ export default function SettingsPage() {
       formData.append("email", email);
       formData.append("password", password);
       formData.append("freeShippingAmount", freeShippingAmount);
+      formData.append("shippingCharges", shippingCharges);
       if (logo) {
         formData.append("logo", logo);
       }
+      const existingBannerImages = banners.filter((banner) => !banner.isNew).map((banner) => banner.url);
+      formData.append("existingBannerImages", JSON.stringify(existingBannerImages));
+      formData.append("deletedBannerImages", JSON.stringify(deletedBanners));
+      banners.filter((banner) => banner.isNew && banner.file).forEach((banner) => {
+        formData.append("bannerImages", banner.file);
+      });
       const response = await fetch("/api/admin/settings", {
         method: "PUT",
         body: formData,
@@ -118,13 +186,27 @@ export default function SettingsPage() {
           setLogoUrl(`/uploads/${data.logo}`);
         }
       }
+      if (Array.isArray(data.bannerImages)) {
+        setBanners(
+          data.bannerImages.map((banner, index) => {
+            const url = typeof banner === "string" ? banner : banner.url || banner.image || "";
+            return {
+              id: `saved-${index}-${url}`,
+              url,
+              file: null,
+              isNew: false,
+            };
+          }).filter((banner) => banner.url)
+        );
+      }
+      setDeletedBanners([]);
       setLogo(null);
       setLogoPreview("");
       setPassword("");
       const fileInput = document.getElementById("business-logo");
-      if (fileInput) {
-        fileInput.value = "";
-      }
+      if (fileInput) fileInput.value = "";
+      const bannerInput = document.getElementById("home-banners");
+      if (bannerInput) bannerInput.value = "";
     } catch (error) {
       console.error("SAVE SETTINGS ERROR:", error);
       alert("Failed to save settings");
@@ -176,9 +258,7 @@ export default function SettingsPage() {
       </div>
       <div className="settings-card">
         <div className="settings-card-header">
-          <div className="settings-header-icon">
-            ⚙
-          </div>
+          <div className="settings-header-icon">⚙</div>
           <div>
             <h2>Admin Settings</h2>
             <p>
@@ -204,26 +284,25 @@ export default function SettingsPage() {
               <label htmlFor="fssai">
                 FSSAI Certificate Number
               </label>
-              <input id="fssai" type="text" placeholder="Enter FSSAI certificate number" 
-                value={fssai} onChange={(e) => setFssai(e.target.value)} 
+              <input id="fssai" type="text" placeholder="Enter FSSAI certificate number"
+                value={fssai} onChange={(e) => setFssai(e.target.value)}
               />
             </div>
             <div className="form-group">
               <label htmlFor="freeShippingAmount">
                 Free Shipping Amount (₹)
               </label>
-              <input id="freeShippingAmount" type="number" min="0" step="0.01" placeholder="Enter your amount" 
+              <input id="freeShippingAmount" type="number" min="0" step="0.01" placeholder="Enter your amount"
                 value={freeShippingAmount} onChange={(e) => setFreeShippingAmount(e.target.value)}
               />
               <small>
-                Customers who purchase this amount or more
-                will get free shipping.
+                Customers who purchase this amount or more will get free shipping.
               </small>
             </div>
             <div className="form-group full-width">
               <label htmlFor="address">Business Address</label>
-              <textarea id="address" placeholder="Enter complete business address" value={address} 
-                onChange={(e) => setAddress(e.target.value)} 
+              <textarea id="address" placeholder="Enter complete business address" value={address}
+                onChange={(e) => setAddress(e.target.value)}
               />
             </div>
           </div>
@@ -234,19 +313,34 @@ export default function SettingsPage() {
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="username">Username</label>
-              <input id="username" type="text" placeholder="Enter username" value={username} onChange={(e) => setUsername(e.target.value)} />
+              <input id="username" type="text" placeholder="Enter username" value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              />
             </div>
             <div className="form-group">
               <label htmlFor="email">Email ID</label>
-              <input id="email" type="email" placeholder="Enter email address" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <input id="email" type="email" placeholder="Enter email address" value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
-            <div className="form-group full-width">
+            <div className="form-group">
               <label htmlFor="password">New Password</label>
-              <input id="password" type="password" name="password" autoComplete="new-password"
-                value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Leave blank to keep current password"
+              <input id="password" type="password" name="password" autoComplete="new-password" value={password}
+                onChange={(e) => setPassword(e.target.value)} placeholder="Leave blank to keep current password"
               />
               <small>
                 Only enter a password if you want to change it.
+              </small>
+            </div>
+            <div className="form-group">
+              <label htmlFor="shippingCharges">
+                Shipping Charges (₹)
+              </label>
+              <input id="shippingCharges" type="number" min="0" step="0.01" placeholder="Enter shipping charges" 
+                value={shippingCharges} onChange={(e) => setShippingCharges(e.target.value)}
+              />
+              <small>
+                This amount will be used as the standard delivery charge.
               </small>
             </div>
           </div>
@@ -256,21 +350,17 @@ export default function SettingsPage() {
           </div>
           <div className="logo-upload-section">
             <div className="logo-upload-left">
-              <label className="upload-label" htmlFor="business-logo">
+              <label className="upload-label" htmlFor="business-logo" >
                 <span className="upload-icon">↑</span>
                 <span>
                   <strong>Choose Logo Image</strong>
-                  <small>
-                    PNG, JPG, WEBP (Maximum 5MB)
-                  </small>
+                  <small>PNG, JPG, WEBP (Maximum 5MB)</small>
                 </span>
               </label>
               <input id="business-logo" className="logo-input" type="file" accept="image/*" onChange={handleLogoChange} />
             </div>
             <div className="logo-preview-section">
-              <span className="preview-label">
-                Logo Preview
-              </span>
+              <span className="preview-label">Logo Preview</span>
               <div className="logo-preview">
                 {logoPreview ? (
                   <img src={logoPreview} alt="New Logo Preview" />
@@ -285,15 +375,58 @@ export default function SettingsPage() {
               </div>
             </div>
           </div>
+          <div className="section-heading banner-heading">
+            <h3>Home Page Banners</h3>
+            <p>
+              Upload multiple images for your home page slider.
+            </p>
+          </div>
+          <div className="banner-upload-section">
+            <label className="upload-label" htmlFor="home-banners">
+              <span className="upload-icon">↑</span>
+              <span>
+                <strong>Choose Banner Images</strong>
+                <small>PNG, JPG, WEBP (Maximum 5MB each)</small>
+              </span>
+            </label>
+            <input id="home-banners" className="logo-input" type="file" accept="image/*" multiple onChange={handleBannerChange} />
+            <p className="banner-count">
+              {banners.length} banner image(s) selected
+            </p>
+            {banners.length > 0 ? (
+              <div className="banner-grid">
+                {banners.map((banner, index) => (
+                  <div className="banner-item" key={banner.id}>
+                    <img src={banner.url} alt={`Banner ${index + 1}`} />
+                    <div className="banner-item-footer">
+                      <span>Banner {index + 1}</span>
+                      <button type="button" className="delete-banner" onClick={() => handleRemoveBanner(banner)}>
+                        ✕ Remove
+                      </button>
+                    </div>
+                    {banner.isNew && (
+                      <span className="new-banner-label">New</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="no-banners">
+                No banner images selected.
+              </div>
+            )}
+          </div>
           <div className="button-area">
-            <button type="submit" className="save-button" disabled={saving} >
+            <button type="submit" className="save-button" disabled={saving}>
               {saving ? (
                 <>
-                  <span className="button-spinner" />Saving...
+                  <span className="button-spinner" />
+                  Saving...
                 </>
               ) : (
                 <>
-                  <span>✓</span>Save Changes
+                  <span>✓</span>
+                  Save Changes
                 </>
               )}
             </button>
@@ -375,7 +508,7 @@ export default function SettingsPage() {
           color: #999;
           margin: 0;
         }
-        .account-heading, .logo-heading {
+        .account-heading, .logo-heading, .banner-heading {
           margin-top: 32px;
           padding-top: 25px;
           border-top: 1px solid #eee;
@@ -458,6 +591,7 @@ export default function SettingsPage() {
           border-radius: 9px;
           cursor: pointer;
           transition: 0.2s;
+          box-sizing: border-box;
         }
         .upload-label:hover {
           border-color: #222;
@@ -529,6 +663,74 @@ export default function SettingsPage() {
         .logo-placeholder small {
           font-size: 11px;
         }
+        .banner-upload-section {
+          width: 100%;
+        }
+        .banner-count {
+          margin: 13px 0;
+          font-size: 12px;
+          color: #777;
+        }
+        .banner-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 16px;
+          margin-top: 16px;
+        }
+        .banner-item {
+          position: relative;
+          min-width: 0;
+          border: 1px solid #e5e5e5;
+          border-radius: 9px;
+          overflow: hidden;
+          background: #fafafa;
+        }
+        .banner-item > img {
+          display: block;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          object-fit: cover;
+        }
+        .banner-item-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 10px;
+          font-size: 12px;
+          color: #555;
+        }
+        .delete-banner {
+          border: none;
+          border-radius: 5px;
+          padding: 6px 8px;
+          background: #fff0f0;
+          color: #c62828;
+          font-size: 11px;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .delete-banner:hover {
+          background: #ffe0e0;
+        }
+        .new-banner-label {
+          position: absolute;
+          top: 8px;
+          left: 8px;
+          padding: 4px 8px;
+          background: #222;
+          color: #fff;
+          border-radius: 4px;
+          font-size: 10px;
+        }
+        .no-banners {
+          padding: 25px;
+          border: 1px dashed #ddd;
+          border-radius: 8px;
+          text-align: center;
+          color: #999;
+          font-size: 13px;
+        }
         .button-area {
           margin-top: 35px;
           padding-top: 23px;
@@ -583,6 +785,9 @@ export default function SettingsPage() {
           .logo-upload-section {
             gap: 20px;
           }
+          .banner-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
         }
         @media (max-width: 700px) {
           .page-header {
@@ -615,7 +820,7 @@ export default function SettingsPage() {
           .form-group input {
             height: 46px;
           }
-          .account-heading, .logo-heading {
+          .account-heading, .logo-heading, .banner-heading {
             margin-top: 27px;
             padding-top: 22px;
           }
@@ -693,6 +898,9 @@ export default function SettingsPage() {
           }
           .button-area {
             margin-top: 25px;
+          }
+          .banner-grid {
+            grid-template-columns: minmax(0, 1fr);
           }
         }
         @media (max-width: 350px) {

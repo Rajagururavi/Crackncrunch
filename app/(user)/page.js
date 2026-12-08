@@ -1,13 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-const BANNERS = [
-  "/uploads/2.PNG",
-  "/uploads/3.PNG",
-  "/uploads/4.PNG",
-];
 export default function HomePage() {
   const [currentSlide, setCurrentSlide] = useState(0);
+  const [banners, setBanners] = useState([]);
   const [categories, setCategories] = useState([]);
   const [brands, setBrands] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -153,13 +149,42 @@ export default function HomePage() {
     };
   }, []);
   useEffect(() => {
-    if (BANNERS.length <= 1) return;
+    if (banners.length <= 1) return;
     const timer = setInterval(() => {
       setCurrentSlide((prev) =>
-        prev >= BANNERS.length - 1 ? 0 : prev + 1
+        prev >= banners.length - 1 ? 0 : prev + 1
       );
     }, 5000);
     return () => clearInterval(timer);
+  }, [banners.length]);
+  useEffect(() => {
+    let cancelled = false;
+    const loadBanners = async () => {
+      try {
+        const response = await fetch("/api/admin/settings", {
+          cache: "no-store",
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success || cancelled) {
+          return;
+        }
+        const savedBanners = Array.isArray(data.settings?.bannerImages) ? data.settings.bannerImages : [];
+        const bannerUrls = savedBanners.map((banner) => typeof banner === "string" ? banner : banner?.url || banner?.image || "").filter(Boolean);
+        if (!cancelled) {
+          setBanners(bannerUrls);
+          setCurrentSlide(0);
+        }
+      } catch (error) {
+        console.error("Banner loading error:", error);
+        if (!cancelled) {
+          setBanners([]);
+        }
+      }
+    };
+    loadBanners();
+    return () => {
+      cancelled = true;
+    };
   }, []);
   const nextSlide = () => {
     setCurrentSlide((prev) => prev >= BANNERS.length - 1 ? 0 : prev + 1);
@@ -510,22 +535,45 @@ export default function HomePage() {
   return (
     <>
       <div className="hero-banner">
-        <div className="banner-slider"
-          style={{
-            transform: `translateX(-${currentSlide * 100}%)`,
-          }}
-        >
-          {BANNERS.map((banner, index) => (
-            <img key={banner} src={banner} alt={`Banner ${index + 1}`} />
-          ))}
+        {banners.length > 0 ? (
+          <>
+            <div className="banner-slider"
+              style={{
+                transform: `translateX(-${currentSlide * 100}%)`,
+              }}
+            >
+              {banners.map((banner, index) => (
+                <img key={`${banner}-${index}`} src={banner} alt={`Crack N Crunch Banner ${index + 1}`}
+                  onError={(event) => {
+                    event.currentTarget.style.display = "none";
+                  }}
+                />
+              ))}
+            </div>
+            {banners.length > 1 && (
+              <>
+                <button className="slider-btn prev-btn" type="button" onClick={prevSlide} aria-label="Previous banner">
+                  ❮
+                </button>
+                <button className="slider-btn next-btn" type="button" onClick={nextSlide} aria-label="Next banner">
+                  ❯
+                </button>
+                <div className="banner-dots">
+                  {banners.map((banner, index) => (
+                    <button key={`${banner}-dot-${index}`} type="button" className={`banner-dot ${
+                      currentSlide === index ? "active" : ""
+                    }`} onClick={() => setCurrentSlide(index)} aria-label={`Go to banner ${index + 1}`} />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+          ) : (
+            <div className="banner-empty">
+              {/* No banner uploaded in Admin Settings */}
+            </div>
+          )}
         </div>
-        <button className="slider-btn prev-btn" type="button" onClick={prevSlide} aria-label="Previous banner">
-          ❮
-        </button>
-        <button className="slider-btn next-btn" type="button" onClick={nextSlide} aria-label="Next banner">
-          ❯
-        </button>
-      </div>
       <div className="category-section">
         <h1 className="section-title">
           Our Categories
@@ -1705,7 +1753,6 @@ export default function HomePage() {
             padding-right: 25px;
             padding-left: 25px;
           }
-        
           .hero-banner {
             margin-top: 145px;
           }
@@ -2047,7 +2094,6 @@ export default function HomePage() {
           .quick-view-details {
             padding: 20px 14px;
           }
-        
           .hero-banner {
             margin-top: 93px;
           }
@@ -2093,6 +2139,32 @@ export default function HomePage() {
             margin-top: 104px;
           }
         }
+          .banner-dots {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            z-index: 5;
+          }
+          .banner-dot {
+            width: 9px;
+            height: 9px;
+            padding: 0;
+            border: none;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+          }
+          .banner-dot.active {
+            width: 25px;
+            border-radius: 10px;
+            background: #fff;
+          }
       `}</style>
     </>
   );

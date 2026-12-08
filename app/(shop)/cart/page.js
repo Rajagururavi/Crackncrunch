@@ -5,6 +5,7 @@ export default function CartPage() {
   const [cart, setCart] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [freeShippingAmount, setFreeShippingAmount] = useState(0);
+  const [shippingCharges, setShippingCharges] = useState(0);
   useEffect(() => {
     try {
       const savedCart = localStorage.getItem("cart");
@@ -27,7 +28,9 @@ export default function CartPage() {
         }
         const data = await response.json();
         const amount = Number(data.settings?.freeShippingAmount ?? data.freeShippingAmount ?? 0);
+        const charge = Number(data.settings?.shippingCharges ?? data.shippingCharges ?? 0);
         setFreeShippingAmount(Number.isFinite(amount) ? amount : 0);
+        setShippingCharges(Number.isFinite(charge) ? charge : 0);
       } catch (error) {
         console.error("Shipping settings error:", error);
       }
@@ -40,7 +43,7 @@ export default function CartPage() {
     window.dispatchEvent(new Event("cartUpdated"));
   };
   const cartTotal = cart.reduce((total, item) => total + (Number(item.final_price) || 0) * (Number(item.quantity) || 1), 0);
-  const shippingCharge = cart.length === 0 ? 0 : freeShippingAmount > 0 && cartTotal >= freeShippingAmount ? 0 : 60;
+  const shippingCharge = cart.length === 0 ? 0 : freeShippingAmount > 0 && cartTotal >= freeShippingAmount ? 0 : shippingCharges;
   const grandTotal = cartTotal + shippingCharge;
   const removeCartItem = (index) => {
     const updatedCart = cart.filter((_, i) => i !== index);
@@ -78,7 +81,7 @@ export default function CartPage() {
         </div>
         {cart.length > 0 ? (
           cart.map((item, index) => (
-            <div className="cart-item" key={`${item.product_id}-${item.weight}-${index}`}>
+            <div className="cart-item" key={`${item.product_id}-${item.weight}-${index}`} >
               <img src={getProductImage(item.product_image)} alt={item.product_title || "Product"} onError={(e) => {
                 e.currentTarget.onerror = null;
                 e.currentTarget.src = "/uploads/no-image.png";
@@ -116,9 +119,7 @@ export default function CartPage() {
             <h4>Apply Coupon</h4>
             <form onSubmit={(e) => e.preventDefault()}>
               <input type="text" placeholder="Enter coupon code" disabled />
-              <button type="button" disabled>
-                Apply
-              </button>
+              <button type="button" disabled>Apply</button>
             </form>
           </div>
           <div className="summary-box">
@@ -129,12 +130,10 @@ export default function CartPage() {
             </div>
             <div className="line">
               <span>Shipping</span>
-              <span>
-                ₹{shippingCharge.toFixed(2)}
-              </span>
+              <span>₹{shippingCharge.toFixed(2)}</span>
             </div>
             <p className="shipping-note">
-              {shippingCharge === 0 ? "Congratulations! You got FREE shipping!" : "A flat shipping charge of ₹60 will be added to your total."}
+              {shippingCharge === 0 ? "Congratulations! You got FREE shipping!" : `A shipping charge of ₹${shippingCharges.toFixed(2)} will be added to your total.`}
             </p>
             <hr />
             <div className="line total">
