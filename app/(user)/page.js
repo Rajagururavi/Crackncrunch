@@ -1618,6 +1618,79 @@ export default function HomePage() {
             background: #333;
           }
         }
+        @media (min-width: 769px) {
+          .mobile-cart-action {
+            display: none !important;
+          }
+        }
+        .brand-carousel {
+          position: relative;
+          width: 100%;
+          min-width: 0;
+        }
+        .premium-grid.brand-products-track {
+          display: flex !important;
+          flex-wrap: nowrap !important;
+          grid-template-columns: none !important;
+          gap: 20px;
+          width: 100%;
+          overflow-x: auto;
+          overflow-y: hidden;
+          scroll-behavior: smooth;
+          scroll-snap-type: x mandatory;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+          padding: 2px 2px 12px;
+        }
+        .premium-grid.brand-products-track::-webkit-scrollbar {
+          display: none;
+        }
+        .brand-products-track > .premium-column {
+          flex: 0 0 calc((100% - 80px) / 5);
+          width: calc((100% - 80px) / 5);
+          min-width: 0;
+          scroll-snap-align: start;
+        }
+        .brand-carousel-arrow {
+          position: absolute;
+          top: 42%;
+          z-index: 100;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          padding: 0 0 3px;
+          border: 1px solid #dedede;
+          border-radius: 50%;
+          background: #fff;
+          color: #222;
+          font-size: 29px;
+          line-height: 1;
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+          cursor: pointer;
+          transition: opacity 0.2s ease, background 0.2s ease;
+        }
+        .brand-carousel-prev { 
+          left: -12px; 
+        }
+        .brand-carousel-next { 
+          right: -12px; 
+        }
+        .brand-carousel-arrow:disabled {
+          opacity: 0.28;
+          cursor: not-allowed;
+          box-shadow: none;
+        }
+        .brand-carousel-arrow:not(:disabled):hover {
+          background: #111;
+          color: #fff;
+        }
+        @media (min-width: 1400px) {
+          .hero-banner {
+            margin-top: 145px;
+          }
+        }
         @media (min-width: 1025px) and (max-width: 1399px) {
           .hero-banner {
             height: 400px;
@@ -1631,6 +1704,10 @@ export default function HomePage() {
           .category-section, .premium-section {
             padding-right: 25px;
             padding-left: 25px;
+          }
+        
+          .hero-banner {
+            margin-top: 145px;
           }
         }
         @media (min-width: 769px) and (max-width: 1024px) {
@@ -1651,6 +1728,22 @@ export default function HomePage() {
             opacity: 1;
             visibility: visible;
             transform: none;
+          }
+          .premium-grid.brand-products-track {
+            gap: 16px;
+          }
+          .brand-products-track > .premium-column {
+            flex-basis: calc((100% - 32px) / 3);
+            width: calc((100% - 32px) / 3);
+          }
+          .brand-carousel-prev { 
+            left: -8px; 
+          }
+          .brand-carousel-next { 
+            right: -8px; 
+          }
+          .hero-banner {
+            margin-top: 104px;
           }
         }
         @media (max-width: 768px) {
@@ -1864,6 +1957,29 @@ export default function HomePage() {
           .quick-loading {
             min-height: 200px;
           }
+          .premium-grid.brand-products-track {
+            gap: 12px !important;
+            padding: 2px 1px 10px;
+          }
+          .brand-products-track > .premium-column {
+            flex: 0 0 calc((100% - 12px) / 2);
+            width: calc((100% - 12px) / 2);
+          }
+          .brand-carousel-arrow {
+            top: 35%;
+            width: 32px;
+            height: 32px;
+            font-size: 23px;
+          }
+          .brand-carousel-prev { 
+            left: -5px; 
+          }
+          .brand-carousel-next { 
+            right: -5px; 
+          }
+          .hero-banner {
+            margin-top: 104px;
+          }
         }
         @media (max-width: 480px) {
           .hero-banner {
@@ -1931,6 +2047,10 @@ export default function HomePage() {
           .quick-view-details {
             padding: 20px 14px;
           }
+        
+          .hero-banner {
+            margin-top: 93px;
+          }
         }
         @media (max-width: 359px) {
           .hero-banner {
@@ -1969,138 +2089,6 @@ export default function HomePage() {
             width: 29px !important;
             height: 29px !important;
           }
-        }
-        @media (min-width: 769px) {
-          .mobile-cart-action {
-            display: none !important;
-          }
-        }
-        .brand-carousel {
-          position: relative;
-          width: 100%;
-          min-width: 0;
-        }
-        .premium-grid.brand-products-track {
-          display: flex !important;
-          flex-wrap: nowrap !important;
-          grid-template-columns: none !important;
-          gap: 20px;
-          width: 100%;
-          overflow-x: auto;
-          overflow-y: hidden;
-          scroll-behavior: smooth;
-          scroll-snap-type: x mandatory;
-          scrollbar-width: none;
-          -ms-overflow-style: none;
-          padding: 2px 2px 12px;
-        }
-        .premium-grid.brand-products-track::-webkit-scrollbar {
-          display: none;
-        }
-        .brand-products-track > .premium-column {
-          flex: 0 0 calc((100% - 80px) / 5);
-          width: calc((100% - 80px) / 5);
-          min-width: 0;
-          scroll-snap-align: start;
-        }
-        .brand-carousel-arrow {
-          position: absolute;
-          top: 42%;
-          z-index: 100;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          width: 40px;
-          height: 40px;
-          padding: 0 0 3px;
-          border: 1px solid #dedede;
-          border-radius: 50%;
-          background: #fff;
-          color: #222;
-          font-size: 29px;
-          line-height: 1;
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
-          cursor: pointer;
-          transition: opacity 0.2s ease, background 0.2s ease;
-        }
-        .brand-carousel-prev { 
-          left: -12px; 
-        }
-        .brand-carousel-next { 
-          right: -12px; 
-        }
-        .brand-carousel-arrow:disabled {
-          opacity: 0.28;
-          cursor: not-allowed;
-          box-shadow: none;
-        }
-        .brand-carousel-arrow:not(:disabled):hover {
-          background: #111;
-          color: #fff;
-        }
-        @media (min-width: 769px) and (max-width: 1024px) {
-          .premium-grid.brand-products-track {
-            gap: 16px;
-          }
-          .brand-products-track > .premium-column {
-            flex-basis: calc((100% - 32px) / 3);
-            width: calc((100% - 32px) / 3);
-          }
-          .brand-carousel-prev { 
-            left: -8px; 
-          }
-          .brand-carousel-next { 
-            right: -8px; 
-          }
-        }
-        @media (max-width: 768px) {
-          .premium-grid.brand-products-track {
-            gap: 12px !important;
-            padding: 2px 1px 10px;
-          }
-          .brand-products-track > .premium-column {
-            flex: 0 0 calc((100% - 12px) / 2);
-            width: calc((100% - 12px) / 2);
-          }
-          .brand-carousel-arrow {
-            top: 35%;
-            width: 32px;
-            height: 32px;
-            font-size: 23px;
-          }
-          .brand-carousel-prev { 
-            left: -5px; 
-          }
-          .brand-carousel-next { 
-            right: -5px; 
-          }
-        }
-        @media (min-width: 1400px) {
-          .hero-banner {
-            margin-top: 145px;
-          }
-        }
-        @media (min-width: 1025px) and (max-width: 1399px) {
-          .hero-banner {
-            margin-top: 145px;
-          }
-        }
-        @media (min-width: 769px) and (max-width: 1024px) {
-          .hero-banner {
-            margin-top: 104px;
-          }
-        }
-        @media (max-width: 768px) {
-          .hero-banner {
-            margin-top: 104px;
-          }
-        }
-        @media (max-width: 480px) {
-          .hero-banner {
-            margin-top: 93px;
-          }
-        }
-        @media (max-width: 359px) {
           .hero-banner {
             margin-top: 104px;
           }
