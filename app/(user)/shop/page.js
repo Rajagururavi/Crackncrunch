@@ -1861,14 +1861,15 @@ function ShopContent() {
           .shopHero {
             width: 100%;
             height: clamp(190px, 55vw, 280px);
-            margin: 55px 0 0 0 !important;
+            margin: 65px 0 0 0 !important;
             padding: 0;
+            overflow: hidden;
           }
           .shopHeroImage {
             width: 100%;
             height: 100%;
-            object-fit: cover !important;
-            object-position: center 20% !important;
+            object-fit: contain !important;
+            object-position: center center !important;
           }
           .shopBody {
             padding: 18px 9px;
