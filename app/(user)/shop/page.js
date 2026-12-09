@@ -675,11 +675,13 @@ function ShopContent() {
           background: #f7a45c;
         }
         .shopHeroImage {
+          margin-top: 145px;
           position: absolute;
           inset: 0;
           width: 100%;
-          height: 100%;
-          object-fit: cover;
+          height: calc(100% - 145px);
+          object-fit: fill;
+          object-position: center;
           display: block;
         }
         .shopHeroOverlay {
@@ -1859,17 +1861,12 @@ function ShopContent() {
         }
         @media screen and (max-width: 480px) {
           .shopHero {
-            width: 100%;
             height: clamp(190px, 55vw, 280px);
-            margin: 50px 0 0 0 !important;
-            padding: 0;
-            overflow: hidden;
+            margin-top: 50px !important;
           }
           .shopHeroImage {
-            width: 100%;
-            height: 100%;
-            object-fit: contain !important;
-            object-position: center center !important;
+            object-fit: fill !important;
+            object-position: center !important;
           }
           .shopBody {
             padding: 18px 9px;
