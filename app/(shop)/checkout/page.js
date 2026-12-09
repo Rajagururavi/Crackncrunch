@@ -1101,6 +1101,7 @@ export default function CheckoutPage() {
         }
         @media (max-width: 520px) {
           .checkout-page {
+            margin-top: 90px !important;
             padding-bottom: 40px;
           }
           .checkout-banner {

@@ -21,6 +21,7 @@ export default function Header() {
   const [loginPassword, setLoginPassword] = useState("");
   const [loginMessage, setLoginMessage] = useState("");
   const [loginLoading, setLoginLoading] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -164,6 +165,13 @@ export default function Header() {
         return;
       }
       localStorage.setItem("user", JSON.stringify(userData));
+      if (rememberMe) {
+        localStorage.setItem("rememberMe", "true");
+        localStorage.setItem("savedEmail", loginEmail.trim());
+      } else {
+        localStorage.removeItem("rememberMe");
+        localStorage.removeItem("savedEmail");
+      }
       setLoggedIn(true);
       setFullName(userData.full_name || "User");
       setLoginOpen(false);
@@ -180,6 +188,7 @@ export default function Header() {
   };
   const logout = () => {
     localStorage.removeItem("user");
+    localStorage.removeItem("rememberMe");
     setLoggedIn(false);
     setFullName("");
     setUserMenuOpen(false);
@@ -366,11 +375,11 @@ export default function Header() {
                 <hr className="divider" />
                 <form onSubmit={handleLogin}>
                   <input type="email" name="email" placeholder="Enter your Email ID" value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)} autoComplete="off" required
+                    onChange={(e) => setLoginEmail(e.target.value)} autoComplete="email" required
                   />
                   <div className="password-box">
                     <input type={passwordShow ? "text" : "password"} name="password" placeholder="Password" value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)} autoComplete="off" required
+                      onChange={(e) => setLoginPassword(e.target.value)} autoComplete="current-password" required
                     />
                     <i className={passwordShow ? "fa fa-eye-slash" : "fa fa-eye"}onClick={() => setPasswordShow(!passwordShow)}></i>
                   </div>
@@ -383,10 +392,10 @@ export default function Header() {
                 </form>
                 <div className="bottom-links">
                   <label className="remember">
-                    <input type="checkbox" name="remember" />
+                    <input type="checkbox" name="remember" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} />
                     <span>Remember me</span>
                   </label>
-                  <a href="#">Lost Your Password?</a>
+                  <Link href="/forgot-password">Lost Your Password?</Link>
                 </div>
               </div>
             </div>

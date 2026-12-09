@@ -418,7 +418,7 @@ export default function CartPage() {
         @media (max-width: 768px) {
           .terms-banner {
             height: 100%;
-            margin-top: 104px;
+            margin-top: 95px;
           }
           .banner-text span {
             margin: 5px;
