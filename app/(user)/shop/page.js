@@ -1865,6 +1865,11 @@ function ShopContent() {
             margin-top: 50px !important;
           }
           .shopHeroImage {
+            margin-top: 0 !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100% !important;
+            height: 100% !important;
             object-fit: fill !important;
             object-position: center !important;
           }
