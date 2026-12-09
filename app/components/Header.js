@@ -244,6 +244,20 @@ export default function Header() {
     localStorage.setItem("cart", JSON.stringify(updatedCart));
     window.dispatchEvent(new Event("cartUpdated"));
   };
+  const updateCartQuantity = (index, change) => {
+    const updatedCart = cart.map((item, i) => {
+      if (i !== index) return item;
+      const currentQuantity = Number(item.quantity) || 1;
+      const newQuantity = Math.max(1, currentQuantity + change);
+      return {
+        ...item,
+        quantity: newQuantity,
+      };
+    });
+    setCart(updatedCart);
+    localStorage.setItem("cart", JSON.stringify(updatedCart));
+    window.dispatchEvent(new Event("cartUpdated"));
+  };
   const closeMobileMenu = () => {
     setMobileMenuOpen(false);
   };
@@ -722,8 +736,19 @@ export default function Header() {
                   <div className="cart-info">
                     <h4>{item.product_title}</h4>
                     <p>Weight : {item.weight}</p>
-                    <p>Quantity : {item.quantity}</p>
-                    <strong>₹{item.final_price}</strong>
+                    <div className="cart-quantity-control">
+                      <span>Quantity:</span>
+                      <div className="quantity-buttons">
+                        <button type="button" onClick={() => updateCartQuantity(index, -1)} disabled={Number(item.quantity) <= 1}>
+                          −
+                        </button>
+                        <span>{item.quantity}</span>
+                        <button type="button" onClick={() => updateCartQuantity(index, 1)}>
+                          +
+                        </button>
+                      </div>
+                    </div>
+                    <strong>₹{(Number(item.final_price || 0) * Number(item.quantity || 1)).toFixed(2)}</strong>
                     <button type="button" className="remove-btn" onClick={() => removeCartItem(index)} >
                       Remove
                     </button>
@@ -1727,12 +1752,47 @@ export default function Header() {
           box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
           z-index: 1000000;
         }
-          .mobile-user-name {
-            display: none;
-          }
-          .desktop-user-name {
-            display: inline;
-          }
+        .mobile-user-name {
+          display: none;
+        }
+        .desktop-user-name {
+          display: inline;
+        }
+        .cart-quantity-control {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          margin: 8px 0;
+          font-size: 14px;
+        }
+        .quantity-buttons {
+          display: flex;
+          align-items: center;
+          border: 1px solid #ddd;
+          border-radius: 5px;
+          overflow: hidden;
+        }
+        .quantity-buttons button {
+          width: 32px;
+          height: 30px;
+          border: none;
+          background: #f5f5f5;
+          cursor: pointer;
+          font-size: 18px;
+          color: #222;
+        }
+        .quantity-buttons button:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
+        }
+        .quantity-buttons span {
+          min-width: 35px;
+          text-align: center;
+          font-weight: 600;
+        }
+        .quantity-buttons button:hover:not(:disabled) {
+          background: #e5e5e5;
+        }
         @media screen and (max-width: 1100px) {
           .nav-container {
             max-width: 100%;

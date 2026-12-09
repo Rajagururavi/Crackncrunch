@@ -1861,6 +1861,10 @@ function ShopContent() {
           .shopHero {
             height: clamp(190px, 55vw, 280px);
           }
+          .shopHeroImage {
+            object-fit: cover !important;
+            object-position: center top !important;
+          }
           .shopBody {
             padding: 18px 9px;
           }

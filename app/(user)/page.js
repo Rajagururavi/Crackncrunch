@@ -187,10 +187,10 @@ export default function HomePage() {
     };
   }, []);
   const nextSlide = () => {
-    setCurrentSlide((prev) => prev >= BANNERS.length - 1 ? 0 : prev + 1);
+    setCurrentSlide((prev) => prev >= banners.length - 1 ? 0 : prev + 1);
   };
   const prevSlide = () => {
-    setCurrentSlide((prev) => prev <= 0 ? BANNERS.length - 1 : prev - 1);
+    setCurrentSlide((prev) => prev <= 0 ? banners.length - 1 : prev - 1);
   };
   const getImage = (image, folder = "") => {
     if (!image) return "";
