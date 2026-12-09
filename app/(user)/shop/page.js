@@ -1863,7 +1863,7 @@ function ShopContent() {
           }
           .shopHeroImage {
             object-fit: cover !important;
-            object-position: center top !important;
+            object-position: center 20% !important;
           }
           .shopBody {
             padding: 18px 9px;
