@@ -1860,7 +1860,7 @@ function ShopContent() {
         @media screen and (max-width: 480px) {
           .shopHero {
             height: clamp(190px, 55vw, 280px);
-            margin-top: 20px !important;
+            margin-top: 50px !important;
           }
           .shopHeroImage {
             object-fit: cover !important;
