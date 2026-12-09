@@ -1861,7 +1861,7 @@ function ShopContent() {
           .shopHero {
             width: 100%;
             height: clamp(190px, 55vw, 280px);
-            margin: 65px 0 0 0 !important;
+            margin: 50px 0 0 0 !important;
             padding: 0;
             overflow: hidden;
           }
