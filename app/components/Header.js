@@ -468,7 +468,7 @@ export default function Header() {
             </div>
             <Link href="/shop">SHOP</Link>
             <Link href="/contact">CONTACT US</Link>
-            <Link href="#">BLOGS</Link>
+            <Link href="#">Combo Packs</Link>
             <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">
               BUY WHOLESALE
             </a>
@@ -680,7 +680,7 @@ export default function Header() {
           </div>
           <Link href="/shop" onClick={closeMobileMenu}>SHOP</Link>
           <Link href="/contact" onClick={closeMobileMenu}>CONTACT US</Link>
-          <Link href="#">BLOGS</Link>
+          <Link href="#">Combo Packs</Link>
           <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">
             BUY WHOLESALE
           </a>
@@ -783,11 +783,11 @@ export default function Header() {
                           lineHeight: "1.5",
                         }}
                       >
-                        Add{" "}
+                        You're just{" "}
                         <strong>
                           ₹{amountRemaining.toFixed(2)}
                         </strong>{" "}
-                        more to get <strong>FREE SHIPPING!</strong>
+                        away from <strong>FREE SHIPPING!</strong>
                       </p>
                     ) : (
                       <p
@@ -861,7 +861,7 @@ export default function Header() {
         >
           {
           cartTotal >= freeShippingMinimum ? "🎉 Yay! Free Shipping Unlocked!" : cartTotal > 0
-          ? `Add ₹${amountRemaining.toFixed(2)} more for Free Shipping!`
+          ? `You're just ₹${amountRemaining.toFixed(2)} away from Free Shipping!`
           : `Free Shipping on orders above ₹${freeShippingMinimum.toFixed(2)}!`
         }
         </div>

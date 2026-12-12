@@ -517,6 +517,9 @@ export default function AdminLayout({ children }) {
           <button className={`menu-item ${isActive("/admin/settings") ? "active" : ""}`} onClick={() => navigate("/admin/settings")}>
             Settings
           </button>
+          <button className={`menu-item ${isActive("/admin/otp-management") ? "active" : ""}`} onClick={() => navigate("/admin/otp-management")}>
+            🔐 OTP Management
+          </button>
         </nav>
         <div className="sidebar-bottom">
           <button className="logout-button" onClick={handleLogout} disabled={loggingOut}>

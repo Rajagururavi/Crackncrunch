@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
+export const dynamic = "force-dynamic";
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -45,30 +46,28 @@ export async function GET(request) {
           product.image3,
         ].filter((image) => typeof image === "string" && image.trim() !== "");
       }
-      const description =
-        product.description ??
-        product.productDescription ??
-        product.product_description ??
-        product.product_description_html ??
-        product.longDescription ??
-        product.fullDescription ??
-        "";
       const weights = Array.isArray(product.weights) ? product.weights.map((item) => ({
-        weight: Number(item.weight || 0),
+        weight: Number(item.weight ?? 0),
         unit: item.unit || "g",
-        price: Number(item.price || 0),
-        offerPrice: Number(item.offerPrice || 0),
-      })): [];
+        price: Number(item.price ?? 0),
+        offerPrice: Number(item.offerPrice ?? 0),
+      })) : [];
       const firstWeight = weights[0] || {
-        price: Number(product.price || 0),
-        offerPrice: Number(product.offerPrice || 0),
+        weight: 0,
+        unit: "g",
+        price: Number(product.price ?? 0),
+        offerPrice: Number(product.offerPrice ?? 0),
       };
+      const description = product.description ?? product.productDescription ?? product.product_description ?? 
+      product.product_description_html ?? product.longDescription ?? product.fullDescription ?? "";
       return {
         _id: product._id.toString(),
         productName: product.productName || "",
         productKeyword: product.productKeyword || "",
         category: product.category || "",
         brand: product.brand || "",
+        weight: firstWeight.weight,
+        unit: firstWeight.unit,
         price: firstWeight.price,
         offerPrice: firstWeight.offerPrice,
         weights,
@@ -82,10 +81,18 @@ export async function GET(request) {
         image3: product.image3 || "",
       };
     });
-    return NextResponse.json({
-      success: true,
-      products: result,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        count: result.length,
+        products: result,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
+    );
   } catch (error) {
     console.error("Products API Error:", error);
     return NextResponse.json(

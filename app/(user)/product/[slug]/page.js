@@ -38,8 +38,33 @@ function getImageUrl(image) {
   }
   return `/uploads/products/${image}`;
 }
+function getProductWeights(product) {
+  if (Array.isArray(product?.weights) && product.weights.length > 0) {
+    return product.weights.map((item) => ({
+      weight: Number(item.weight || 0),
+      unit: item.unit || "g",
+      price: Number(item.price || 0),
+      offerPrice: Number(item.offerPrice || 0),
+    }));
+  }
+  if (product) {
+    return [
+      {
+        weight: Number(product.weight || 0),
+        unit: product.unit || "g",
+        price: Number(product.price || 0),
+        offerPrice: Number(product.offerPrice || 0),
+      },
+    ];
+  }
+  return [];
+}
+function getSellingPrice(item) {
+  const price = Number(item?.price || 0);
+  const offerPrice = Number(item?.offerPrice || 0);
+  return offerPrice > 0 && offerPrice < price ? offerPrice : price;
+}
 export default function ProductPage() {
-  console.log("PRODUCT PAGE LOADED");
   const params = useParams();
   const rawSlug = params?.slug;
   const slug = Array.isArray(rawSlug) ? rawSlug[0] : rawSlug;
@@ -77,31 +102,28 @@ export default function ProductPage() {
           throw new Error(`Failed to load products (${response.status})`);
         }
         const data = await response.json();
-        console.log("API RESPONSE:", data);
-        console.log("ALL PRODUCTS:", data.products || data);
-        const products = Array.isArray(data) ? data : Array.isArray(data.products) ? data.products : [];
+        const products = Array.isArray(data)? data: Array.isArray(data.products)? data.products: [];
         const productData = products.find((item) => {
           const itemId = String(item._id || item.id || item.productId || item.product_id || "");
           const itemName = item.productName || item.name || item.product_name || "";
-          return (itemId === slug || createSlug(itemName) === slug);
+          return itemId === slug || createSlug(itemName) === slug;
         });
         if (!productData) {
           throw new Error("Product not found");
         }
         if (cancelled) return;
         setProduct(productData);
-        console.log("PRODUCT NUTRITION:", productData.nutrition);
         const productImages = Array.isArray(productData.images) ? productData.images.filter(Boolean) : [
           productData.image1,
           productData.image2,
           productData.image3,
         ].filter(Boolean);
         setSelectedImage(productImages[0] || "");
-        setSelectedWeight("");
+        setSelectedWeight(getProductWeights(productData).length > 0 ? "0" : "");
         setQuantity(1);
         const currentId = String(productData._id || productData.id || productData.productId || productData.product_id || "");
         setRelatedProducts(
-          products .filter((item) => {
+          products.filter((item) => {
             const itemId = String(item._id || item.id || item.productId || item.product_id || "");
             return itemId !== currentId;
           }).slice(0, 4)
@@ -122,23 +144,52 @@ export default function ProductPage() {
       cancelled = true;
     };
   }, [slug]);
+  const weightOptions = useMemo(() => getProductWeights(product), [product]);
+  const selectedWeightData = weightOptions[Number(selectedWeight)] || null;
+  const basePrice = Number(selectedWeightData?.price || 0);
+  const offerPrice = Number(selectedWeightData?.offerPrice || 0);
+  const actualUnitPrice = getSellingPrice(selectedWeightData);
+  const totalPrice = actualUnitPrice * quantity;
+  const originalTotalPrice = basePrice * quantity;
+  const productName = useMemo(() => product?.productName || product?.name || "Product", [product]);
+  const description = getDescription(product);
+  const images = useMemo(() => {
+    if (!product) return [];
+    const productImages = Array.isArray(product.images) ? product.images : [
+      product.image1,
+      product.image2,
+      product.image3,
+    ];
+    return [...new Set(productImages.filter(Boolean))];
+  }, [product]);
+  const stockStatus = String(product?.stockStatus || "").trim().toLowerCase();
+  const isAvailable = [
+    "currently available",
+    "in stock",
+    "available",
+    "instock",
+  ].includes(stockStatus);
   useEffect(() => {
     if (!productId) return;
     let cancelled = false;
     async function fetchReviews() {
       try {
         setReviewLoading(true);
-        const response = await fetch(`/api/products/reviews?productId=${encodeURIComponent(productId)}`, { cache: "no-store" });
+        const response = await fetch(`/api/products/reviews?productId=${encodeURIComponent(productId)}`,
+          { cache: "no-store" }
+        );
         const contentType = response.headers.get("content-type") || "";
         if (!contentType.includes("application/json")) {
-          throw new Error("Reviews API route not found. Please create the reviews API.");
+          throw new Error("Reviews API route not found.");
         }
         const data = await response.json();
         if (!response.ok) {
           throw new Error(data.message || "Unable to load reviews.");
         }
         if (!cancelled) {
-          setReviews(Array.isArray(data.reviews) ? data.reviews : []);
+          setReviews(
+            Array.isArray(data.reviews) ? data.reviews : []
+          );
         }
       } catch (err) {
         console.error("REVIEW FETCH ERROR:", err);
@@ -153,41 +204,12 @@ export default function ProductPage() {
       cancelled = true;
     };
   }, [productId]);
-  const productName = useMemo(() => product?.productName || product?.name || "Product", [product]);
-  const basePrice = Number(product?.price || 0);
-  const offerPrice = Number(product?.offerPrice || 0);
-  const description = getDescription(product);
-  const images = useMemo(() => {
-    if (!product) return [];
-    const productImages = Array.isArray(product.images) ? product.images : [
-      product.image1,
-      product.image2,
-      product.image3,
-    ];
-    return [...new Set(productImages.filter(Boolean))];
-  }, [product]);
-  const weightOptions = [
-    { label: "250 Gram", value: "250 Gram", multiplier: 1 },
-    { label: "500 Gram", value: "500 Gram", multiplier: 2 },
-    { label: "1 Kg", value: "1 Kg", multiplier: 4 },
-  ];
-  const selectedWeightData = weightOptions.find((item) => item.value === selectedWeight);
-  const multiplier = selectedWeightData?.multiplier || 1;
-  const actualUnitPrice = offerPrice > 0 ? offerPrice : basePrice;
-  const totalPrice = actualUnitPrice * multiplier * quantity;
-  const stockStatus = String(product?.stockStatus || "").trim().toLowerCase();
-  const isAvailable = [
-    "currently available",
-    "in stock",
-    "available",
-    "instock",
-  ].includes(stockStatus);
-  const averageRating = reviews.length > 0 ? reviews.reduce((total, item) => total + Number(item.rating || 0), 0) / reviews.length: 0;
+  const averageRating = reviews.length > 0 ? reviews.reduce((total, item) => total + Number(item.rating || 0), 0) / reviews.length : 0;
   const handleAddToCart = (event) => {
     event.preventDefault();
     event.stopPropagation();
     if (!product) return;
-    if (!selectedWeight) {
+    if (!selectedWeightData) {
       alert("Please select a weight.");
       return;
     }
@@ -196,12 +218,13 @@ export default function ProductPage() {
       alert("Product ID not found.");
       return;
     }
-    const unitPrice = actualUnitPrice * multiplier;
+    const unitPrice = actualUnitPrice;
+    const selectedWeightLabel = `${selectedWeightData.weight} ${selectedWeightData.unit}`;
     const cartItem = {
       product_id: productCartId,
       product_title: productName,
       product_image: getImageUrl(images[0] || product.image1 || ""),
-      weight: selectedWeight,
+      weight: selectedWeightLabel,
       quantity,
       final_price: unitPrice * quantity,
     };
@@ -218,7 +241,7 @@ export default function ProductPage() {
           cart = [];
         }
       }
-      const existingIndex = cart.findIndex((item) => String(item.product_id) === productCartId && String(item.weight) === selectedWeight);
+      const existingIndex = cart.findIndex((item) => String(item.product_id) === productCartId && String(item.weight) === selectedWeightLabel);
       if (existingIndex !== -1) {
         const newQuantity = Number(cart[existingIndex].quantity || 0) + quantity;
         cart[existingIndex].quantity = newQuantity;
@@ -257,29 +280,25 @@ export default function ProductPage() {
     try {
       setReviewSubmitting(true);
       setReviewMessage("");
-      const response = await fetch("/api/products/reviews",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            productId,
-            customerName: customerName.trim(),
-            rating: Number(reviewRating),
-            review: reviewText.trim(),
-          }),
-        }
-      );
+      const response = await fetch("/api/products/reviews", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          productId,
+          customerName: customerName.trim(),
+          rating: Number(reviewRating),
+          review: reviewText.trim(),
+        }),
+      });
       const contentType = response.headers.get("content-type") || "";
       if (!contentType.includes("application/json")) {
-        throw new Error("Reviews API route not found. Please create the reviews API.");
+        throw new Error("Reviews API route not found.");
       }
       const data = await response.json();
       if (!response.ok || !data.success) {
-        throw new Error(
-          data.message || "Unable to submit review."
-        );
+        throw new Error(data.message || "Unable to submit review.");
       }
       if (data.review) {
         setReviews((previous) => [
@@ -1103,19 +1122,20 @@ export default function ProductPage() {
         <div className="product-gallery">
           <div className="thumbs">
             {images.map((image, index) => (
-              <img key={`${image}-${index}`} className={selectedImage === image ? "active-thumb" : ""}
-                src={getImageUrl(image)} alt={`${productName} ${index + 1}`} onClick={() => setSelectedImage(image)} onError={(event) => {
-                  event.currentTarget.onerror = null;
-                  event.currentTarget.src = "/uploads/no-image.png";
-                }}
-              />
+              <img key={`${image}-${index}`} className={
+                selectedImage === image ? "active-thumb" : ""
+              } src={getImageUrl(image)} alt={`${productName} ${index + 1}`} onClick={() => setSelectedImage(image)}
+              onError={(event) => {
+                event.currentTarget.onerror = null;
+                event.currentTarget.src = "/uploads/no-image.png";
+              }}/>
             ))}
           </div>
           <div className="main-image">
             <img src={getImageUrl(selectedImage)} alt={productName} onError={(event) => {
               event.currentTarget.onerror = null;
               event.currentTarget.src = "/uploads/no-image.png";
-            }}/>
+            }} />
           </div>
         </div>
         <div className="product-details">
@@ -1124,7 +1144,7 @@ export default function ProductPage() {
             ₹{totalPrice.toLocaleString("en-IN")}
             {offerPrice > 0 && offerPrice < basePrice && (
               <span className="old-price">
-                ₹{(basePrice * multiplier * quantity).toLocaleString("en-IN")}
+                ₹{originalTotalPrice.toLocaleString("en-IN")}
               </span>
             )}
           </div>
@@ -1132,15 +1152,18 @@ export default function ProductPage() {
             <label>
               <strong>Weight:</strong>
             </label>
-            <select value={selectedWeight} onChange={(event) =>
-              setSelectedWeight(event.target.value)
-            }>
-              <option value="">Choose an option</option>
-              {weightOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
+            <select value={selectedWeight} onChange={(event) => setSelectedWeight(event.target.value)}>
+              <option value="">
+                Choose an option
+              </option>
+              {weightOptions.map((option, index) => {
+                const sellingPrice = getSellingPrice(option);
+                return (
+                  <option key={index} value={String(index)}>
+                    {option.weight} {option.unit}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div className="quantity-section">
@@ -1158,7 +1181,7 @@ export default function ProductPage() {
             </div>
           </div>
           {isAvailable ? (
-            <button type="button" className="add-cart-btn" onClick={handleAddToCart}>
+            <button type="button" className="add-cart-btn" onClick={handleAddToCart} disabled={!selectedWeightData}>
               Add To Cart
             </button>
           ) : (
@@ -1167,10 +1190,9 @@ export default function ProductPage() {
             </button>
           )}
           <div className="description">
-            {description ? (/<\/?[a-z][\s\S]*?>/i.test(description) ? (
-                <div dangerouslySetInnerHTML={{
-                  __html: description,
-                }}/>
+            {description ? (
+              /<\/?[a-z][\s\S]*?>/i.test(description) ? (
+                <div dangerouslySetInnerHTML={{__html: description, }} />
               ) : (
                 <p style={{ whiteSpace: "pre-wrap" }}>
                   {description}
@@ -1185,19 +1207,13 @@ export default function ProductPage() {
       <div className="product-divider" />
       <div className="product-tabs">
         <div className="tab-header">
-          <button className={`tab-btn ${
-            activeTab === "description" ? "active" : ""
-          }`} onClick={() => setActiveTab("description")}>
+          <button className={`tab-btn ${activeTab === "description" ? "active" : "" }`} onClick={() => setActiveTab("description")}>
             Description
           </button>
-          <button className={`tab-btn ${
-            activeTab === "additional" ? "active" : ""
-          }`} onClick={() => setActiveTab("additional")}>
+          <button className={`tab-btn ${activeTab === "additional" ? "active" : ""}`}onClick={() => setActiveTab("additional")}>
             Additional Information
           </button>
-          <button className={`tab-btn ${
-            activeTab === "shipping" ? "active" : ""
-          }`} onClick={() => setActiveTab("shipping")}>
+          <button className={`tab-btn ${activeTab === "shipping" ? "active" : ""}`} onClick={() => setActiveTab("shipping")}>
             Shipping &amp; Delivery
           </button>
         </div>
@@ -1207,23 +1223,29 @@ export default function ProductPage() {
               Health Benefits
             </h3>
             <div className="benefits-list">
-              <h6>Including nuts in your daily diet may help to:</h6>
-              <ul style={{ listStyleType: "disc", paddingLeft: "25px" }}>
-                {Array.isArray(product?.healthBenefits) &&
-                product.healthBenefits.length > 0 ? (
+              <h6>
+                Including nuts in your daily diet may help to:
+              </h6>
+              <ul style={{
+                listStyleType: "disc",
+                paddingLeft: "25px",
+              }}>
+                {Array.isArray(product?.healthBenefits) && product.healthBenefits.length > 0 ? (
                   product.healthBenefits.map((benefit, index) => (
                     <li key={`${index}-${benefit}`}>
                       {benefit}
                     </li>
                   ))
                 ) : (
-                  <li>Health benefits will be updated soon.</li>
+                  <li>
+                    Health benefits will be updated soon.
+                  </li>
                 )}
               </ul>
             </div>
-            <br></br>
+            <br />
             <hr />
-            <br></br>
+            <br />
             <h3 style={{ color: "#000", fontWeight: "bold" }}>
               Product Specifications
             </h3>
@@ -1256,10 +1278,12 @@ export default function ProductPage() {
                 </li>
               </ul>
             </div>
-            <br></br>
+            <br />
             <hr />
             <br />
-            <h3 style={{ color: "#000", fontWeight: "bold" }}>Nutrition Facts</h3>
+            <h3 style={{ color: "#000", fontWeight: "bold" }}>
+              Nutrition Facts
+            </h3>
             <p>
               (Approximate values per 100 g. Check your product
               packaging for verified information.)
@@ -1295,15 +1319,14 @@ export default function ProductPage() {
         {activeTab === "additional" && (
           <div className="tab-content">
             <p>
-              <strong>Weight:</strong> Available in 250g,
-              500g and 1kg.
+              <strong>Available Weights:</strong>{" "}
+              {weightOptions.length > 0 ? weightOptions.map((item) => `${item.weight}${item.unit}`).join(", ") : "Not available"}
             </p>
             <p>
               <strong>Brand:</strong> {product.brand || "-"}
             </p>
             <p>
-              <strong>Category:</strong>{" "}
-              {product.category || "-"}
+              <strong>Category:</strong> {product.category || "-"}
             </p>
           </div>
         )}
@@ -1334,7 +1357,7 @@ export default function ProductPage() {
         </div>
         <div className="review-summary">
           <div className="review-average">
-            {reviews.length ? averageRating.toFixed(1) : "0.0"}{" "} / 5
+            {reviews.length ? averageRating.toFixed(1) : "0.0"} / 5
           </div>
           <div>
             <div className="review-stars">
@@ -1418,20 +1441,19 @@ export default function ProductPage() {
                   ))}
                 </div>
                 <span className="rating-caption">
-                  {reviewRating === 5
-                    ? "Excellent!" : reviewRating === 4
-                    ? "Very Good" : reviewRating === 3
-                    ? "Good" : reviewRating === 2 
-                    ? "Fair" : "Poor"}
+                  {
+                    reviewRating === 5 ? "Excellent!" : reviewRating === 4 ? "Very Good" : reviewRating === 3 
+                    ? "Good" : reviewRating === 2 ? "Fair" : "Poor"
+                  }
                 </span>
               </div>
               <div className="review-field">
                 <label htmlFor="customerName">
                   Your Name *
                 </label>
-                <input id="customerName" type="text" value={customerName} onChange={(event) => setCustomerName(event.target.value)} 
-                  placeholder="Enter your full name" maxLength={80} autoComplete="name" required
-                />
+                <input id="customerName" type="text" value={customerName} onChange={(event) =>
+                  setCustomerName(event.target.value)
+                } placeholder="Enter your full name" maxLength={80} autoComplete="name" required />
               </div>
               <div className="review-field">
                 <label htmlFor="reviewText">
@@ -1439,7 +1461,7 @@ export default function ProductPage() {
                 </label>
                 <textarea id="reviewText" value={reviewText} onChange={(event) =>
                   setReviewText(event.target.value)
-                } placeholder="Tell us what you liked about this product..." maxLength={2000} required/>
+                } placeholder="Tell us what you liked about this product..." maxLength={2000} required />
                 <small>
                   {reviewText.length}/2000 characters
                 </small>
@@ -1453,11 +1475,9 @@ export default function ProductPage() {
                 <button type="button" className="review-cancel-btn" onClick={closeReviewPopup} disabled={reviewSubmitting}>
                   Cancel
                 </button>
-                <button type="submit" className="review-submit-btn" disabled={reviewSubmitting}>
+                <button type="submit" className="review-submit-btn" disabled={reviewSubmitting} >
                   {reviewSubmitting ? "Submitting..." : "Submit Review"}
-                  {!reviewSubmitting && (
-                    <span> →</span>
-                  )}
+                  {!reviewSubmitting && <span> →</span>}
                 </button>
               </div>
             </form>
@@ -1476,16 +1496,26 @@ export default function ProductPage() {
             const itemName = item.productName || item.name || "Product";
             const itemImage = Array.isArray(item.images) ? item.images[0] || item.image1 || "" : item.image1 || "";
             const itemSlug = createSlug(itemName);
-            const itemPrice = Number(item.offerPrice || item.price || 0);
+            const itemWeights = getProductWeights(item);
+            const firstWeight = itemWeights[0];
+            const itemWeight = firstWeight ? `${firstWeight.weight}${firstWeight.unit}` : "";
+            const itemOriginalPrice = Number(firstWeight?.price ?? item.price ?? 0);
+            const itemOfferPrice = Number(firstWeight?.offerPrice ?? item.offerPrice ?? 0);
+            const itemPrice = firstWeight ? getSellingPrice(firstWeight) : Number(item.offerPrice || item.price || 0);
             return (
-              <a key={String(item._id || item.id || itemName)}href={`/product/${itemSlug}`} className="related-card">
+              <a key={String(item._id || item.id || itemName)} href={`/product/${itemSlug}`} className="related-card">
                 <img src={getImageUrl(itemImage)} alt={itemName} onError={(event) => {
                   event.currentTarget.onerror = null;
                   event.currentTarget.src = "/uploads/no-image.png";
-                }}/>
-                <h4>{itemName}</h4>
-                <p>
+                }} />
+                <h4>{itemName} {itemWeight && ` (${itemWeight})`}</h4>
+                <p className="related-price">
                   ₹{itemPrice.toLocaleString("en-IN")}
+                  {itemOfferPrice > 0 && itemOfferPrice < itemOriginalPrice && (
+                    <span className="old-price">
+                      ₹{itemOriginalPrice.toLocaleString("en-IN")}
+                    </span>
+                  )}
                 </p>
               </a>
             );
