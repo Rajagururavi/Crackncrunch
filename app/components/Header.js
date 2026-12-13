@@ -332,7 +332,7 @@ export default function Header() {
         <div className="scroll-text">
           <marquee>
             {
-              Number(settings.freeShippingAmount) > 0 && `🚚 FREE SHIPPING ON ORDERS ABOVE ₹ ${Number(
+              Number(settings.freeShippingAmount) > 0 && `🚚 FREE SHIPPING ON ORDERS ABOVE ₹${Number(
               settings.freeShippingAmount).toLocaleString("en-IN")} 🎉`
             }
           </marquee>
@@ -420,30 +420,8 @@ export default function Header() {
                 OUR PRODUCTS
               </a>
               <div className="dropdown-content">
-                <div className="sub-dropdown">
-                  <a href="#" onClick={(e) => e.preventDefault()}>
-                    Nuts<i className="fa fa-angle-right"></i>
-                  </a>
-                  <div className="sub-dropdown-content">
-                    <Link href="/shop?category=Almonds">Almonds</Link>
-                    <Link href="/shop?category=Cashews">Cashews</Link>
-                    <Link href="/shop?category=Pistachios">Pistachios</Link>
-                    <Link href="/shop?category=Walnuts">Walnuts</Link>
-                  </div>
-                </div>
-                <div className="sub-dropdown">
-                  <a href="#" onClick={(e) => e.preventDefault()}>
-                    Dates<i className="fa fa-angle-right"></i>
-                  </a>
-                  <div className="sub-dropdown-content">
-                    <Link href="/shop?category=Premium%20Dates">
-                      Premium Dates
-                    </Link>
-                    <Link href="/shop?category=Dry%20Dates">
-                      Dry Dates
-                    </Link>
-                  </div>
-                </div>
+                <Link href="/shop?category=Nuts">Nuts</Link>
+                <Link href="/shop?category=Dates">Dates</Link>
                 <Link href="/shop?category=Dry%20Fruits">Dry Fruits</Link>
                 <Link href="/shop?category=Seeds">Seeds</Link>
                 <Link href="/shop?category=Berries">Berries</Link>
@@ -468,7 +446,7 @@ export default function Header() {
             </div>
             <Link href="/shop">SHOP</Link>
             <Link href="/contact">CONTACT US</Link>
-            <Link href="#">Combo Packs</Link>
+            {/* <Link href="/customize-gift">Combo Packs</Link> */}
             <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">
               BUY WHOLESALE
             </a>
@@ -680,7 +658,7 @@ export default function Header() {
           </div>
           <Link href="/shop" onClick={closeMobileMenu}>SHOP</Link>
           <Link href="/contact" onClick={closeMobileMenu}>CONTACT US</Link>
-          <Link href="#">Combo Packs</Link>
+          {/* <Link href="/customize-gift">Combo Packs</Link> */}
           <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noopener noreferrer">
             BUY WHOLESALE
           </a>
