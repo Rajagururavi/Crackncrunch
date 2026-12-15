@@ -618,32 +618,8 @@ export default function Header() {
               OUR PRODUCTS<i className="fa fa-angle-down"></i>
             </a>
             <div className="mobile-dropdown-content">
-              <div className={`mobile-sub-dropdown ${mobileNutsOpen ? "active" : ""}`}>
-                <a href="#" className="mobile-sub-btn" onClick={(e) => {
-                  e.preventDefault();
-                  setMobileNutsOpen(!mobileNutsOpen);
-                }}>
-                  Nuts<i className="fa fa-angle-down"></i>
-                </a>
-                <div className="mobile-sub-content">
-                  <Link href="/shop?category=Almonds" onClick={closeMobileMenu}>Almonds</Link>
-                  <Link href="/shop?category=Cashews" onClick={closeMobileMenu}>Cashews</Link>
-                  <Link href="/shop?category=Pistachios" onClick={closeMobileMenu}>Pistachios</Link>
-                  <Link href="/shop?category=Walnuts" onClick={closeMobileMenu}>Walnuts</Link>
-                </div>
-              </div>
-              <div className={`mobile-sub-dropdown ${mobileDatesOpen ? "active" : ""}`}>
-                <a href="#" className="mobile-sub-btn" onClick={(e) => {
-                  e.preventDefault();
-                  setMobileDatesOpen(!mobileDatesOpen);
-                }}>
-                  Dates<i className="fa fa-angle-down"></i>
-                </a>
-                <div className="mobile-sub-content">
-                  <Link href="/shop?category=Premium%20Dates" onClick={closeMobileMenu}>Premium Dates</Link>
-                  <Link href="/shop?category=Dry%20Dates" onClick={closeMobileMenu}>Dry Dates</Link>
-                </div>
-              </div>
+              <Link href="/shop?category=Nuts">Nuts</Link>
+              <Link href="/shop?category=Dates">Dates</Link>
               <Link href="/shop?category=Dry%20Fruits" onClick={closeMobileMenu}>Dry Fruits</Link>
               <Link href="/shop?category=Seeds" onClick={closeMobileMenu}>Seeds</Link>
               <Link href="/shop?category=Berries" onClick={closeMobileMenu}>Berries</Link>

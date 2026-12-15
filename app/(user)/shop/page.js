@@ -8,7 +8,7 @@ function ShopContent() {
   const [loading, setLoading] = useState(true);
   const [minPrice, setMinPrice] = useState(searchParams.get("min_price") || "30");
   const [maxPrice, setMaxPrice] = useState(searchParams.get("max_price") || "2000");
-  const [showCount, setShowCount] = useState(searchParams.get("show") || "9");
+  const [showCount, setShowCount] = useState(searchParams.get("show") || "12");
   const [currentPage, setCurrentPage] = useState(1);
   const [sortValue, setSortValue] = useState(searchParams.get("sort") || "default");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -2177,7 +2177,7 @@ function ShopContent() {
                 <div className="shopControls">
                   <div className="showControls">
                     <span>Show</span>
-                    {["9", "12", "18", "24"].map((number) => (
+                    {["12", "18", "24"].map((number) => (
                       <span key={number} className={`showNumber ${
                         showCount === number ? "active" : ""
                       }`} onClick={() => handleShowChange(number)}>
