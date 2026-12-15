@@ -618,8 +618,8 @@ export default function Header() {
               OUR PRODUCTS<i className="fa fa-angle-down"></i>
             </a>
             <div className="mobile-dropdown-content">
-              <Link href="/shop?category=Nuts">Nuts</Link>
-              <Link href="/shop?category=Dates">Dates</Link>
+              <Link href="/shop?category=Nuts" onClick={closeMobileMenu}>Nuts</Link>
+              <Link href="/shop?category=Dates" onClick={closeMobileMenu}>Dates</Link>
               <Link href="/shop?category=Dry%20Fruits" onClick={closeMobileMenu}>Dry Fruits</Link>
               <Link href="/shop?category=Seeds" onClick={closeMobileMenu}>Seeds</Link>
               <Link href="/shop?category=Berries" onClick={closeMobileMenu}>Berries</Link>
